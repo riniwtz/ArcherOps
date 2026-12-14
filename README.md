@@ -1,3 +1,5 @@
+<img src="public/icon.png" width="88" height="88" alt="ArcherOps logo">
+
 # ArcherOps
 
 ArcherOps is a WXT browser extension for concurrent course scraping from ArchersHub.
@@ -46,10 +48,13 @@ For Firefox, run `bun run build:firefox`. Open `about:debugging#/runtime/this-fi
 ## Usage
 
 1. Sign in to ArchersHub in the browser where ArcherOps is installed.
-2. Open ArcherOps and select an academic session in **Extraction**. Use **Refresh lists** to update the sessions and course list.
-3. Enter the course codes, one per line, and set **Concurrent requests** from 1 to 12.
-4. Choose **Extract Courses**. You can close the popup while the background job runs. Reopen it to check progress or stop the run.
-5. Open **Logs** for activity and errors. Open **Results** to review saved runs and download their JSON or logs.
+2. Open ArcherOps and select an academic session in **Extraction**. Use **Refresh course lists** to fetch the latest sessions and courses.
+3. Enter one seven-character course code per line, in uppercase or lowercase, or use **Import JSON** with an array such as `["CSARCH2", "stsweng"]`. Set **Concurrent requests** from 1 to 12.
+4. Choose **Extract Courses** and confirm. You can close the popup while the background job runs. Reopen it to check progress or stop the run. Use **Reset** to clear the displayed status and start with a clean view.
+5. Open **Logs** to search and filter the current run by status or date and time. **Save all logs** downloads the complete log for that run, including messages hidden by filters or **Clear logs**.
+6. Open **Results** to search and filter saved runs. Select a run to review its successful courses and errors, preview its JSON, or download its data and logs.
+
+Use **Help** in the popup for a walkthrough. ArcherOps remembers your active tab, selected result, each result’s detail tab, and your searches and filters.
 
 ## License
 
