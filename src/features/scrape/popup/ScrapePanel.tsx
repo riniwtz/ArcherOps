@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import type { Browser } from 'wxt/browser';
 import { ClipboardList, DatabaseArrowDown, Download, FolderOpen, LogIn, RefreshCw, RotateCcw, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -45,13 +45,13 @@ export function ScrapePanel({ initialPreferences }: { initialPreferences: PopupP
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [exporting, setExporting] = useState(false);
 
-  const savePreferences: UpdatePopupPreferences = (patch) => {
+  const savePreferences: UpdatePopupPreferences = useCallback((patch) => {
     const current = preferencesRef.current;
     const next = { ...current, ...(typeof patch === 'function' ? patch(current) : patch) };
     preferencesRef.current = next;
     setPreferences(next);
     void popupPreferencesStorage.setValue(next).catch(console.error);
-  };
+  }, []);
 
   useEffect(() => {
     let revision = 0;
@@ -129,7 +129,7 @@ export function ScrapePanel({ initialPreferences }: { initialPreferences: PopupP
     && preferredSession !== null && concurrencyValid;
   const displayJob = !isExtracting && job?.id === preferences.dismissedJobId ? null : job;
   const feedback = notice || (signedIn && academicSessions?.length === 0 ? 'Refresh course lists to load academic sessions.' : '');
-  const courseInput = parseCourseCodes(courses ?? '');
+  const courseInput = useMemo(() => parseCourseCodes(courses ?? ''), [courses]);
   const canExport = courseInput.codes.length > 0 && !courseInput.invalid.length && !exporting;
 
   function updateCourses(value: string) {
@@ -258,18 +258,18 @@ export function ScrapePanel({ initialPreferences }: { initialPreferences: PopupP
         <TabsTrigger value="results"><FolderOpen aria-hidden="true" /> Results</TabsTrigger>
       </TabsList>
 
-      <TabsContent value="extraction" className="min-h-0 overflow-y-auto [scrollbar-gutter:stable]">
-        <Card className="gap-3 p-3">
+      <TabsContent value="extraction" className="flex min-h-0 flex-col overflow-hidden">
+        <Card className="min-h-0 flex-1 gap-3 p-3 [&>section]:shrink-0">
           <ScrapeJobStatus
             job={displayJob}
             cancelPending={pendingAction === 'CANCEL_SCRAPE'}
             onCancel={() => job && void runAction({ type: 'CANCEL_SCRAPE', id: job.id }, 'Could not cancel the extraction. Try again.')}
           />
 
-          <form className="flex flex-col gap-2.5" onSubmit={submitExtraction}>
-            <FieldGroup className="gap-2.5">
-              <div className="grid items-start gap-2.5 min-[480px]:grid-cols-[minmax(0,1fr)_11rem]">
-                <Field className="gap-1.5 [&_[data-slot=native-select-wrapper]]:w-full">
+          <form className="flex min-h-0 flex-1 flex-col gap-2.5" onSubmit={submitExtraction}>
+            <FieldGroup className="min-h-0 flex-1 gap-2.5 overflow-y-auto p-1">
+              <div className="grid shrink-0 items-start gap-2.5 min-[480px]:grid-cols-[minmax(0,1fr)_11rem]">
+                <Field className="gap-1.5 **:data-[slot=native-select-wrapper]:w-full">
                   <ControlTip label="Choose the term to look up in ArchersHub"><FieldLabel htmlFor="academic-session">Academic session</FieldLabel></ControlTip>
                   <NativeSelect
                     id="academic-session"
@@ -299,14 +299,14 @@ export function ScrapePanel({ initialPreferences }: { initialPreferences: PopupP
                 </Field>
               </div>
 
-              <Field className="gap-1.5">
-                <div className="flex items-center justify-between gap-2">
+              <Field className="min-h-28 flex-1 gap-1.5">
+                <div className="flex shrink-0 items-center justify-between gap-2">
                   <FieldLabel htmlFor="course-codes">Course codes</FieldLabel>
                   <span className="text-xs text-muted-foreground">One per line</span>
                 </div>
                 <Textarea
                   id="course-codes" name="courses" required placeholder="Enter one 7-character code per line. Uppercase, lowercase, and internal dashes are accepted."
-                  className="h-22 field-sizing-fixed resize-none overflow-y-auto font-mono text-xs"
+                  className="min-h-22 w-full flex-1 field-sizing-fixed resize-none overflow-y-auto font-mono text-xs"
                   spellCheck={false} value={courses ?? ''} disabled={courses === null || controlsDisabled}
                   onChange={(event) => updateCourses(event.target.value)}
                 />
@@ -314,55 +314,57 @@ export function ScrapePanel({ initialPreferences }: { initialPreferences: PopupP
               </Field>
             </FieldGroup>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="mt-auto flex shrink-0 flex-wrap items-center gap-1.5">
               <ControlTip label="Review the selected courses before starting their extraction">
-                <Button type="submit" size="sm" className="extract-button" disabled={!canStart}>
+                <Button type="submit" size="sm" className="extract-button min-w-36 flex-1" disabled={!canStart}>
                   {pendingAction === 'START_SCRAPE' && !isExtracting
                     ? <Spinner data-icon="inline-start" aria-hidden="true" />
                     : <DatabaseArrowDown data-icon="inline-start" aria-hidden="true" />}
                   Extract Courses
                 </Button>
               </ControlTip>
-              <ControlTip label="Replace the course list with codes from a JSON file">
-                <Button type="button" size="sm" variant="outline" disabled={courses === null || controlsDisabled} onClick={() => setConfirmation({
-                  title: 'Import course codes from JSON?',
-                  description: 'Choose a JSON array of seven-character course codes. Codes can contain uppercase or lowercase letters, digits, and internal dashes. The imported codes replace the current list.',
-                  label: 'Choose JSON file',
-                  onConfirm: () => fileInputRef.current?.click(),
-                })}>
-                  <Upload data-icon="inline-start" aria-hidden="true" />
-                  Import JSON
-                </Button>
-              </ControlTip>
-              <ControlTip label="Download the entered course codes as an importable JSON file">
-                <Button type="button" size="sm" variant="outline" disabled={!canExport} onClick={confirmCourseExport}>
-                  <Download data-icon="inline-start" aria-hidden="true" /> Export as JSON
-                </Button>
-              </ControlTip>
-              <ControlTip label="Get the latest terms and course list from ArchersHub">
-                <Button
-                  type="button" size="sm" variant="outline" disabled={controlsDisabled || signedIn !== true}
-                  onClick={() => setConfirmation({
-                    title: 'Refresh course lists?',
-                    description: 'ArcherOps will fetch the latest academic sessions and the course list for the selected session from ArchersHub. Your entered course codes and saved results stay available.',
-                    label: 'Refresh lists',
-                    onConfirm: () => void runAction({ type: 'REFRESH_SCRAPE_CACHE', selectedAcademicSession }, 'Could not refresh the lists. Try again.'),
-                  })}
-                >
-                  {isRefreshing ? <Spinner data-icon="inline-start" aria-hidden="true" /> : <RefreshCw data-icon="inline-start" aria-hidden="true" />}
-                  Refresh course lists
-                </Button>
-              </ControlTip>
-              <ControlTip label="Clear the displayed extraction status and feedback">
-                <Button type="button" size="sm" variant="ghost" disabled={controlsDisabled || (!displayJob && !actionError && !notice)}
-                  onClick={() => {
-                    if (job) savePreferences({ dismissedJobId: job.id });
-                    setActionError('');
-                    setNotice('');
-                  }}>
-                  <RotateCcw data-icon="inline-start" aria-hidden="true" /> Reset
-                </Button>
-              </ControlTip>
+              <div className="ml-auto flex shrink-0 items-center gap-1" role="group" aria-label="Course list and extraction status actions">
+                <ControlTip label="Replace the course list with codes from a JSON file">
+                  <Button type="button" size="sm" variant="outline" aria-label="Import JSON" disabled={courses === null || controlsDisabled} onClick={() => setConfirmation({
+                    title: 'Import course codes from JSON?',
+                    description: 'Choose a JSON array of seven-character course codes. Codes can contain uppercase or lowercase letters, digits, and internal dashes. The imported codes replace the current list.',
+                    label: 'Choose JSON file',
+                    onConfirm: () => fileInputRef.current?.click(),
+                  })}>
+                    <Upload data-icon="inline-start" aria-hidden="true" />
+                    <span className="hidden min-[560px]:inline">Import</span>
+                  </Button>
+                </ControlTip>
+                <ControlTip label="Download the entered course codes as an importable JSON file">
+                  <Button type="button" size="sm" variant="outline" aria-label="Export as JSON" disabled={!canExport} onClick={confirmCourseExport}>
+                    <Download data-icon="inline-start" aria-hidden="true" /> <span className="hidden min-[560px]:inline">Export</span>
+                  </Button>
+                </ControlTip>
+                <ControlTip label="Get the latest terms and course list from ArchersHub">
+                  <Button
+                    type="button" size="sm" variant="outline" aria-label="Refresh course lists" disabled={controlsDisabled || signedIn !== true}
+                    onClick={() => setConfirmation({
+                      title: 'Refresh course lists?',
+                      description: 'ArcherOps will fetch the latest academic sessions and the course list for the selected session from ArchersHub. Your entered course codes and saved results stay available.',
+                      label: 'Refresh lists',
+                      onConfirm: () => void runAction({ type: 'REFRESH_SCRAPE_CACHE', selectedAcademicSession }, 'Could not refresh the lists. Try again.'),
+                    })}
+                  >
+                    {isRefreshing ? <Spinner data-icon="inline-start" aria-hidden="true" /> : <RefreshCw data-icon="inline-start" aria-hidden="true" />}
+                    <span className="hidden min-[560px]:inline">Refresh</span>
+                  </Button>
+                </ControlTip>
+                <ControlTip label="Clear the displayed extraction status and feedback">
+                  <Button type="button" size="sm" variant="ghost" aria-label="Clear extraction status" disabled={controlsDisabled || (!displayJob && !actionError && !notice)}
+                    onClick={() => {
+                      if (job) savePreferences({ dismissedJobId: job.id });
+                      setActionError('');
+                      setNotice('');
+                    }}>
+                    <RotateCcw data-icon="inline-start" aria-hidden="true" /> <span className="hidden min-[560px]:inline">Clear status</span>
+                  </Button>
+                </ControlTip>
+              </div>
             </div>
             {actionError ? <p className="text-xs text-destructive" role="alert">{actionError}</p>
               : feedback && <p className="text-xs text-muted-foreground" role="status">{feedback}</p>}
