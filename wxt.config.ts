@@ -13,7 +13,7 @@ export default defineConfig({
   modules: ['@wxt-dev/module-react'],
   manifest: ({ manifestVersion }) => ({
     name: 'ArcherOps',
-    version: '0.4',
+    version: '1.0.0',
     icons,
     [manifestVersion === 2 ? 'browser_action' : 'action']: {
       default_icon: icons,
