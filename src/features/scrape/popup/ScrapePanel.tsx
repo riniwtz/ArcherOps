@@ -375,7 +375,7 @@ export function ScrapePanel({ initialPreferences }: { initialPreferences: PopupP
       <TabsContent value="logs" className="flex min-h-0 flex-col overflow-hidden">
         <ScrapeLogsTab job={job} view={preferences.logs} onViewChange={(logs) => savePreferences({ logs })} />
       </TabsContent>
-      <TabsContent value="results" className="flex min-h-0 flex-col overflow-hidden">
+      <TabsContent value="results" className="flex min-h-0 flex-col overflow-visible">
         <ScrapeResultsTab revision={job?.hasResult ? job.id : undefined} preferences={preferences} onUpdatePreferences={savePreferences} />
       </TabsContent>
 

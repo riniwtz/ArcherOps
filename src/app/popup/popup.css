@@ -52,3 +52,59 @@ body {
   .extract-button:enabled::before { animation: none; }
   .extract-button:enabled:hover, .extract-button:enabled:active { transform: none; }
 }
+
+/* The gutter belongs to the grid, not the detail card. The handle stays
+   outside the card even when the history track is collapsed to zero. */
+.result-layout {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) minmax(0, 2fr);
+  row-gap: 8px;
+  transition: grid-template-rows 220ms cubic-bezier(.2,.8,.2,1), row-gap 220ms ease;
+}
+.result-layout[data-collapsed="true"] {
+  grid-template-rows: minmax(0, 0fr) minmax(0, 2fr);
+  row-gap: 0;
+}
+.result-history-list {
+  grid-row: 1;
+  grid-column: 1;
+  opacity: 1;
+  transition: opacity 150ms ease;
+  contain: layout paint;
+}
+.result-layout[data-collapsed="true"] .result-history-list,
+.result-layout[data-preview-collapsed="true"] .result-history-list {
+  opacity: 0;
+  pointer-events: none;
+}
+.result-detail-panel { grid-row: 2; grid-column: 1; }
+.result-detail-tabs[data-slot="tabs-list"] { height: 27px; padding: 2px; }
+.result-list-resizer {
+  left: calc(var(--result-list-width) + min(12px, var(--result-list-width)) - 12px);
+  transition: left 220ms cubic-bezier(.2,.8,.2,1);
+}
+.result-list-grip { transition: background-color 150ms ease, border-color 150ms ease; }
+.result-list-resizer:hover .result-list-grip,
+.result-list-resizer:focus-visible .result-list-grip,
+.result-layout[data-dragging="true"] .result-list-grip {
+  background: var(--accent);
+  border-color: var(--primary);
+}
+@media (min-width: 600px) {
+  .result-layout,
+  .result-layout[data-collapsed="true"] {
+    grid-template-columns: minmax(0, var(--result-list-width)) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    row-gap: 0;
+    column-gap: min(12px, var(--result-list-width));
+    transition: grid-template-columns 220ms cubic-bezier(.2,.8,.2,1), column-gap 220ms cubic-bezier(.2,.8,.2,1);
+  }
+  .result-detail-panel { grid-row: 1; grid-column: 2; }
+  .result-layout[data-dragging="true"],
+  .result-layout[data-dragging="true"] .result-list-resizer,
+  .result-layout[data-dragging="true"] .result-history-list { transition: none; }
+  .result-layout[data-dragging="true"][data-preview-collapsed="false"] .result-history-list { opacity: 1; pointer-events: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .result-layout, .result-layout[data-collapsed="true"], .result-list-resizer, .result-history-list, .result-list-grip { transition: none; }
+}

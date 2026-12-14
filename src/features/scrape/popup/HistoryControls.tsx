@@ -43,7 +43,7 @@ export function HistoryControls<Status extends string>({
         </ControlTip>
         <Popover.Portal>
           <Popover.Content aria-label={`Filter ${name}`} align="end" sideOffset={6} collisionPadding={10}
-            className="z-[60] grid max-h-[var(--radix-popover-content-available-height)] w-[min(19rem,calc(100vw-1.25rem))] gap-3 overflow-y-auto rounded-lg border bg-popover p-3 text-sm text-popover-foreground shadow-lg">
+            className="z-60 grid max-h-(--radix-popover-content-available-height) w-[min(19rem,calc(100vw-1.25rem))] gap-3 overflow-y-auto rounded-lg border bg-popover p-3 text-sm text-popover-foreground shadow-lg">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-semibold">Filter {name}</h2>
               <Button size="xs" variant="ghost" disabled={!filtering} onClick={() => onChange({ ...defaultHistoryView<Status>(), query: view.query })}>
