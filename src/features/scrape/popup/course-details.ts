@@ -2,7 +2,7 @@ import type { CourseExplorerState, CourseFilters, TimeFilter } from './scrape.pr
 
 export type CourseDetails = Record<string, unknown>;
 type Meeting = { days: string[]; start: number | null };
-export type CourseRow = { number: number; fields: Map<string, unknown>; meetings: Meeting[]; search: string };
+export type CourseRow = { number: number; fields: Map<string, unknown>; meetings: Meeting[]; search: string; valueSearch: Map<string, string> };
 export type CourseGroup = { code: string; rows: CourseRow[] };
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -65,6 +65,25 @@ function timeRange(value: unknown) {
     ? [start, end] as const : null;
 }
 
+// A portal meeting must never consume another meeting's separator or day.
+const PORTAL_MEETING = new RegExp(String.raw`^\s*([^\[\]|:\r\n]+?)\s*[-–—]\s*(${TIME_TEXT})\s*[-–—]\s*(${TIME_TEXT})\s*(?::\s*([^|\r\n]*))?\s*$`, 'i');
+
+function cleanLocation(value: string) {
+  return value.trim()
+    .replace(/^\((.*)\)$/, '$1')
+    .replace(/^[\s\[]+|[\s\]]+$/g, '')
+    .replace(/^\s*:\s*/, '')
+    .replace(/^\s*room\s*[-:]\s*/i, '')
+    .trim();
+}
+
+function parsePortalMeeting(text: string) {
+  const match = text.replace(/^[\s\[]+|[\s\]]+$/g, '').match(PORTAL_MEETING);
+  if (!match || !dayNames(match[1]).length || minutes(match[2]) === null || minutes(match[3]) === null) return null;
+  const room = cleanLocation(match[4] ?? '');
+  return { day: match[1], start: match[2], end: match[3], ...(room && { room }) };
+}
+
 function scheduleData(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(scheduleData);
   if (typeof value !== 'string') return value;
@@ -76,11 +95,25 @@ function scheduleData(value: unknown): unknown {
       // A text schedule can also begin with a bracket.
     }
   }
+  // Split BEFORE trying to parse any individual meeting. A malformed or
+  // unknown segment must not be absorbed into a neighbouring room or day.
   const lines = text.split(/<br\s*\/?>|\r?\n/i).filter((line) => line.trim());
   if (lines.length > 1) return lines.map(scheduleData);
   const line = lines[0]?.trim() ?? '';
-  const cells = line.split(/\s*[|·]\s*|\t+/).map((cell) => cell.trim());
-  const plainMeeting = line.match(MEETING_TEXT);
+  const segments = line.split(/\s*\\?\|\s*/).map((segment) => segment.trim()).filter(Boolean);
+  if (segments.length > 1) {
+    const parsed = segments.map(parsePortalMeeting);
+    if (parsed.some((meeting) => meeting !== null)) {
+      return parsed.map((meeting, index) => meeting ?? segments[index]);
+    }
+    // Retain support for pipe-separated tuples, such as Mon | 9:00 | 10:00.
+    return tupleMeeting(segments) ?? line;
+  }
+  const single = segments[0] ?? line;
+  const portalMeeting = parsePortalMeeting(single);
+  if (portalMeeting) return portalMeeting;
+  const cells = single.split(/\s*·\s*|\t+/).map((cell) => cell.trim());
+  const plainMeeting = single.match(MEETING_TEXT);
   return tupleMeeting(cells) ?? (plainMeeting ? tupleMeeting(plainMeeting.slice(1)) : null) ?? line;
 }
 
@@ -122,18 +155,46 @@ function collectMeetings(value: unknown): Meeting[] {
 }
 
 function scheduleText(value: unknown): string {
-  if (Array.isArray(value)) {
-    const meeting = tupleMeeting(value);
-    return meeting ? scheduleText(meeting) : value.map(scheduleText).join('\n') || '—';
+  const entries: { days: string[]; start: number; end: number; room: string }[] = [];
+  const fallback: string[] = [];
+  function visit(item: unknown) {
+    if (Array.isArray(item)) {
+      const tuple = tupleMeeting(item);
+      if (tuple) visit(tuple); else item.forEach(visit);
+      return;
+    }
+    if (!isRecord(item)) { fallback.push(readable(item)); return; }
+    const { entries: fields, day, start, end, room, rangeField, range } = meetingFields(item);
+    const days = dayNames(day?.[1]);
+    const from = minutes(start?.[1] ?? range?.[0]);
+    const to = minutes(end?.[1] ?? range?.[1]);
+    if (!days.length || from === null || to === null) { fallback.push(readable(item)); return; }
+    const location = room ? cleanLocation(readable(room[1])) : '';
+    entries.push({ days, start: from, end: to, room: location });
+    const used = new Set([day?.[0], start?.[0], end?.[0], room?.[0], range ? rangeField?.[0] : undefined]);
+    fallback.push(...fields.filter(([name]) => !used.has(name)).map(formatEntry));
   }
-  if (!isRecord(value)) return readable(value);
-  const { entries, day, start, end, room, rangeField, range } = meetingFields(value);
-  if (!day && !start && !end && !room && !range) return readable(value);
-  const time = [start?.[1] ?? range?.[0], end?.[1] ?? range?.[1]].filter((part) => part !== undefined).map(clock).join('–');
-  const days = dayNames(day?.[1]);
-  const main = [day ? days.join(', ') || readable(day[1]) : '', time, room ? readable(room[1]) : ''].filter(Boolean).join(' · ');
-  const used = new Set([day?.[0], start?.[0], end?.[0], room?.[0], range ? rangeField?.[0] : undefined]);
-  return [main, ...entries.filter(([name]) => !used.has(name)).map(formatEntry)].filter(Boolean).join('\n');
+  visit(value);
+  const grouped = new Map<string, typeof entries[number]>();
+  for (const entry of entries) {
+    const key = JSON.stringify([entry.start, entry.end, entry.room]);
+    const previous = grouped.get(key);
+    if (previous) previous.days.push(...entry.days); else grouped.set(key, entry);
+  }
+  const sorted = [...grouped.values()].map((entry) => ({ ...entry, days: DAYS.filter((day) => entry.days.includes(day)) }))
+    .sort((a, b) =>
+      DAYS.indexOf(a.days[0] ?? '') - DAYS.indexOf(b.days[0] ?? '') ||
+      a.start - b.start ||
+      a.end - b.end ||
+      a.room.localeCompare(b.room)
+    );
+  const lines = sorted.map(({ days, start, end, room }) => {
+    const from = clock(`${Math.floor(start / 60)}:${String(start % 60).padStart(2, '0')}`);
+    const to = clock(`${Math.floor(end / 60)}:${String(end % 60).padStart(2, '0')}`);
+    const shortFrom = from.slice(-2) === to.slice(-2) ? from.slice(0, -3) : from;
+    return `${days.map((day) => day.slice(0, 3)).join('/')} · ${shortFrom} – ${to}${room && room !== '—' ? ` · (${room})` : ''}`;
+  });
+  return [...lines, ...fallback].join('\n') || '—';
 }
 
 function formatEntry([name, value]: [string, unknown]) {
@@ -167,8 +228,9 @@ export function buildCourseGroups(codes: string[], details: CourseDetails): Cour
       code,
       rows: records.map((record, index) => {
         const fields = fieldsFor(record);
-        return { number: index + 1, fields, meetings: collectMeetings(record),
-          search: [code, JSON.stringify(record), ...[...fields].map(formatEntry)].join(' ').toLowerCase() };
+        const valueSearch = new Map([...fields].map(([field, entry]) => [field, `${displayValue(field, entry, true)} ${displayValue(field, entry, false)}`.toLowerCase()]));
+        return { number: index + 1, fields, meetings: collectMeetings(record), valueSearch,
+          search: [code, JSON.stringify(record), ...[...valueSearch].map(([field, value]) => `${fieldLabel(field)}: ${value}`)].join(' ').toLowerCase() };
       }),
     };
   });
@@ -193,13 +255,14 @@ export function filterCourseGroups(groups: CourseGroup[], { query, filters }: Co
   const value = filters.value.trim().toLowerCase();
   const timeFilter = filters.start.mode !== 'any' && !!(filters.start.first || (filters.start.mode === 'between' && filters.start.last));
   const recordFilters = filters.field || value || filters.day || timeFilter;
+  if (!term && !recordFilters && !filters.course) return groups;
   return groups.flatMap((group) => {
     if (filters.course && group.code !== filters.course) return [];
     const rows = group.rows.filter((row) => {
       if (term && !row.search.includes(term)) return false;
       if (filters.field && !row.fields.has(filters.field)) return false;
-      if (value && ![...row.fields].some(([field, entry]) => (!filters.field || filters.field === field)
-        && `${displayValue(field, entry, true)} ${displayValue(field, entry, false)}`.toLowerCase().includes(value))) return false;
+      if (value && ![...row.valueSearch].some(([field, text]) => (!filters.field || filters.field === field)
+        && text.includes(value))) return false;
       if (!filters.day && !timeFilter) return true;
       return row.meetings.some((meeting) => (!filters.day || meeting.days.includes(filters.day))
         && (!timeFilter || matchesStart(meeting.start, filters.start)));
