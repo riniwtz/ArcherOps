@@ -1,4 +1,5 @@
 import { useRef, type PointerEvent } from 'react';
+import { cn } from '@/lib/utils';
 
 export const DEFAULT_RESULT_LIST_WIDTH = 208;
 const MIN_WIDTH = 116;
@@ -37,7 +38,8 @@ export function ResultListResizer({ width, listId, onResize, onCommit }: {
       aria-valuemin={0} aria-valuemax={MAX_WIDTH} aria-valuenow={width}
       aria-valuetext={width === 0 ? 'Collapsed' : `${width} pixels`}
       title="Drag to resize, or use the left and right arrow keys"
-      className="absolute inset-y-0 left-[var(--result-list-width)] z-10 hidden w-2 touch-none cursor-col-resize select-none items-center justify-center rounded-sm outline-none hover:bg-accent focus-visible:bg-accent focus-visible:ring-1 focus-visible:ring-ring min-[600px]:flex"
+      className={cn('absolute z-10 hidden touch-none cursor-col-resize select-none items-center justify-center rounded-sm outline-none hover:bg-accent focus-visible:bg-accent focus-visible:ring-1 focus-visible:ring-ring min-[600px]:flex',
+        width === 0 ? '-left-2 top-1/2 h-12 w-3 -translate-y-1/2 border bg-card' : 'inset-y-0 left-[var(--result-list-width)] w-2')}
       onPointerDown={(event) => {
         if (event.button !== 0 || drag.current) return;
         event.preventDefault();

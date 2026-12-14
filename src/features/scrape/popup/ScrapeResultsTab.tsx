@@ -232,8 +232,8 @@ export function ScrapeResultsTab({ revision, preferences, onUpdatePreferences }:
       {removeError && <p className="shrink-0 text-sm text-destructive" role="alert">{removeError}</p>}
       {message && <p className={cn('text-sm', error ? 'text-destructive' : 'text-muted-foreground')} role={error ? 'alert' : 'status'}>{message}</p>}
       {selected && !error && (
-        <div className={cn('relative grid min-h-0 min-w-0 flex-1 gap-2 min-[600px]:grid-cols-[var(--result-list-width)_minmax(0,1fr)] min-[600px]:grid-rows-[minmax(0,1fr)]',
-          collapsed ? 'grid-rows-[minmax(0,1fr)]' : 'grid-rows-[minmax(0,1fr)_minmax(0,2fr)]')}
+        <div className={cn('relative grid min-h-0 min-w-0 flex-1 min-[600px]:grid-cols-[var(--result-list-width)_minmax(0,1fr)] min-[600px]:grid-rows-[minmax(0,1fr)]',
+          collapsed ? 'grid-rows-[minmax(0,1fr)]' : 'grid-rows-[minmax(0,1fr)_minmax(0,2fr)] gap-2')}
           style={{ '--result-list-width': `${listWidth}px` } as CSSProperties}>
           <ul id={listId} hidden={collapsed} aria-label="Extraction results" tabIndex={0}
             className="flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain [scrollbar-width:thin]">

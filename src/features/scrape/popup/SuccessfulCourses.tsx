@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 import { readScrapeResult } from '../scrape.results';
 import type { ScrapeResultSummary } from '../scrape.types';
 import { CourseDetailFilters } from './CourseDetailFilters';
-import { buildCourseGroups, displayValue, fieldLabel, filterCourseGroups, isRecord, type CourseDetails, type CourseGroup } from './course-details';
+import { buildCourseGroups, displayValue, fieldLabel, filterCourseGroups, isRecord, isSchedule, type CourseDetails, type CourseGroup } from './course-details';
 import type { CourseExplorerState, CourseView } from './scrape.preferences';
 
 const views = [
@@ -19,7 +19,8 @@ const views = [
 
 function FieldValue({ field, value, formatted }: { field: string; value: unknown; formatted: boolean }) {
   return (
-    <span className={cn('block whitespace-pre-wrap wrap-anywhere', !formatted && typeof value === 'object' && 'font-mono text-[10px]')}>
+    <span className={cn('block whitespace-pre-wrap wrap-anywhere', formatted && isSchedule(field) && 'whitespace-pre-line tabular-nums',
+      !formatted && typeof value === 'object' && 'font-mono text-[10px]')}>
       {displayValue(field, value, formatted)}
     </span>
   );
@@ -38,9 +39,9 @@ function CourseDetailList({ courses, state, onChange }: {
   return (
     <Accordion.Root type="multiple" value={state.expanded} onValueChange={changeExpanded} className="flex flex-col gap-1.5" aria-label="Saved course details">
       {courses.map(({ code, rows }) => (
-        <Accordion.Item key={code} value={code} className="overflow-hidden rounded-md border">
-          <Accordion.Header>
-            <Accordion.Trigger className="group flex w-full items-center gap-1.5 bg-muted px-2 py-1.5 text-left font-mono font-semibold hover:bg-accent focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring">
+        <Accordion.Item key={code} value={code} className="rounded-md border">
+          <Accordion.Header className="sticky top-0 z-10">
+            <Accordion.Trigger className="group flex w-full items-center gap-1.5 rounded-t-md bg-muted px-2 py-1.5 text-left font-mono font-semibold hover:bg-accent focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring data-[state=closed]:rounded-b-md">
               <ChevronRight className="size-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none" aria-hidden="true" />
               {code}
             </Accordion.Trigger>
@@ -92,7 +93,9 @@ function CourseDetailTable({ courses, formatted }: { courses: CourseGroup[]; for
               <th scope="row" className="sticky left-0 border-b border-r bg-background px-2 py-1 align-top font-mono font-medium">{code}</th>
               {multipleRecords && <td>{row?.number ?? '—'}</td>}
               {row ? columns.map((field) => (
-                <td key={field} className="max-w-52"><FieldValue field={field} value={row.fields.get(field)} formatted={formatted} /></td>
+                <td key={field} className={formatted && isSchedule(field) ? 'max-w-64' : 'max-w-52'}>
+                  <FieldValue field={field} value={row.fields.get(field)} formatted={formatted} />
+                </td>
               )) : <td colSpan={Math.max(1, columns.length)} className="text-muted-foreground">No saved details.</td>}
             </tr>
           ))
@@ -185,7 +188,7 @@ export function SuccessfulCourses({ result, view, onViewChange, state, onChange 
                   <Button size="xs" variant="outline"><Maximize2 data-icon="inline-start" aria-hidden="true" /> Full view</Button>
                 </DialogTrigger>
               </ControlTip>
-              <DialogContent className="inset-0 top-0 left-0 flex h-dvh w-full max-w-none translate-x-0 translate-y-0 flex-col gap-2 overflow-hidden rounded-none border-0 p-3 sm:max-w-none">
+              <DialogContent className="inset-0 top-0 left-0 flex h-dvh w-full max-w-none translate-x-0 translate-y-0 flex-col gap-2 overflow-hidden rounded-none border-0 p-4 sm:max-w-none">
                 <DialogHeader className="shrink-0 pr-8">
                   <DialogTitle>Successful course details</DialogTitle>
                   <DialogDescription>Browse, search, and filter the saved details for this extraction.</DialogDescription>
