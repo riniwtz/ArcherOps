@@ -31,6 +31,7 @@ export type PopupPreferences = {
   courseViews?: Record<string, CourseView>;
   resultListWidth?: number;
   expandedResultListWidth?: number;
+  expandedResults?: string[];
   dismissedJobId: string | null;
 };
 

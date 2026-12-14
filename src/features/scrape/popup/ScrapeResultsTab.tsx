@@ -1,19 +1,20 @@
 import { useEffect, useId, useState, type CSSProperties } from 'react';
-import { Braces, Download, PanelLeftClose, PanelLeftOpen, Trash2 } from 'lucide-react';
+import { ChevronRight, Download, PanelLeftClose, PanelLeftOpen, Trash2 } from 'lucide-react';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { ControlTip } from '@/components/ui/control-tip';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import { openScrapeExport } from '../scrape.export';
-import { listScrapeResults, readScrapeResult } from '../scrape.results';
+import { listScrapeResults } from '../scrape.results';
 import type { ScrapeActionResponse, ScrapeMessage, ScrapeResultSummary } from '../scrape.types';
 import { HistoryControls } from './HistoryControls';
-import { clampResultListWidth, COMPACT_RESULT_LIST_THRESHOLD, COMPACT_RESULT_LIST_WIDTH, DEFAULT_RESULT_LIST_WIDTH, ResultListResizer } from './ResultListResizer';
+import { ConfirmAction, type Confirmation } from './ConfirmAction';
+import { ResultJsonDialog } from './ResultJsonDialog';
+import { clampResultListWidth, DEFAULT_RESULT_LIST_WIDTH, ResultListResizer } from './ResultListResizer';
 import { ScrapeErrors } from './ScrapeActivity';
 import { statusLabels } from './ScrapeJobStatus';
 import { SuccessfulCourses } from './SuccessfulCourses';
@@ -34,26 +35,6 @@ function sessionLabel(result: ScrapeResultSummary) {
   return result.sessionName ?? (result.academicSession ? `Academic session ${result.academicSession}` : 'Archived extraction');
 }
 
-function ResultJson({ id }: { id: string }) {
-  const [json, setJson] = useState<string | null | undefined>(undefined);
-  useEffect(() => {
-    let active = true;
-    void readScrapeResult(id).catch(() => null).then((value) => {
-      if (active) setJson(value);
-    });
-    return () => { active = false; };
-  }, [id]);
-
-  if (json === undefined) return <p className="text-sm" role="status">Loading JSON…</p>;
-  if (json === null) return <p className="text-sm text-destructive" role="alert">Could not load this JSON result.</p>;
-
-  return (
-    <pre className="max-h-[55vh] overflow-auto rounded-md border bg-muted p-3 text-xs" tabIndex={0} aria-label="Extraction JSON">
-      <code>{json}</code>
-    </pre>
-  );
-}
-
 function ResultDetails({ result, tab, courseView, onTabChange, onCourseViewChange }: {
   result: ScrapeResultSummary;
   tab: DetailTab;
@@ -63,6 +44,7 @@ function ResultDetails({ result, tab, courseView, onTabChange, onCourseViewChang
 }) {
   const [actionError, setActionError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
 
   async function exportResult(format: 'json' | 'logs') {
     setBusy(true);
@@ -76,9 +58,18 @@ function ResultDetails({ result, tab, courseView, onTabChange, onCourseViewChang
     }
   }
 
+  function confirmExport(format: 'json' | 'logs') {
+    setConfirmation({
+      title: format === 'json' ? 'Save this result as JSON?' : 'Save logs for this result?',
+      description: format === 'json' ? 'Download the saved course responses for this extraction.' : 'Download the complete activity and error log for this extraction.',
+      label: format === 'json' ? 'Save JSON' : 'Save logs',
+      onConfirm: () => void exportResult(format),
+    });
+  }
+
   return (
     <section
-      className="flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain rounded-lg border p-2.5"
+      className="flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain rounded-lg border p-2.5 min-[600px]:col-start-2"
       aria-label="Selected result"
       tabIndex={0}
     >
@@ -90,29 +81,14 @@ function ResultDetails({ result, tab, courseView, onTabChange, onCourseViewChang
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Dialog>
-            <ControlTip label="Preview the saved course data">
-              <DialogTrigger asChild>
-                <Button variant="outline" size="sm" disabled={busy}>
-                  <Braces data-icon="inline-start" aria-hidden="true" /> View JSON
-                </Button>
-              </DialogTrigger>
-            </ControlTip>
-            <DialogContent className="min-w-0 overflow-hidden sm:max-w-[42rem]">
-              <DialogHeader>
-                <DialogTitle>Extraction JSON</DialogTitle>
-                <DialogDescription>All responses collected for this extraction, grouped by course code.</DialogDescription>
-              </DialogHeader>
-              <ResultJson id={result.id} />
-            </DialogContent>
-          </Dialog>
+          <ResultJsonDialog id={result.id} />
           <ControlTip label="Download the saved course data as JSON">
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => void exportResult('json')}>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => confirmExport('json')}>
               <Download data-icon="inline-start" aria-hidden="true" /> Save JSON
             </Button>
           </ControlTip>
           <ControlTip label="Download the complete log for this saved run">
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => void exportResult('logs')}>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => confirmExport('logs')}>
               <Download data-icon="inline-start" aria-hidden="true" /> Save logs
             </Button>
           </ControlTip>
@@ -142,6 +118,7 @@ function ResultDetails({ result, tab, courseView, onTabChange, onCourseViewChang
           <ScrapeErrors id={result.id} expectedErrors={result.errorCount} />
         </TabsContent>
       </Tabs>
+      <ConfirmAction confirmation={confirmation} onClose={() => setConfirmation(null)} />
     </section>
   );
 }
@@ -159,14 +136,14 @@ export function ScrapeResultsTab({ revision, preferences, onUpdatePreferences }:
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const listId = useId();
   const listWidth = clampResultListWidth(dragWidth ?? preferences.resultListWidth ?? DEFAULT_RESULT_LIST_WIDTH);
-  const compact = listWidth <= COMPACT_RESULT_LIST_THRESHOLD;
+  const collapsed = listWidth === 0;
 
   function commitWidth(width: number) {
     if (width === preferences.resultListWidth) {
       setDragWidth(null);
       return;
     }
-    onUpdatePreferences(width > COMPACT_RESULT_LIST_THRESHOLD
+    onUpdatePreferences(width > 0
       ? { resultListWidth: width, expandedResultListWidth: width }
       : { resultListWidth: width });
     setDragWidth(null);
@@ -200,7 +177,8 @@ export function ScrapeResultsTab({ revision, preferences, onUpdatePreferences }:
           const courseViews = { ...current.courseViews };
           delete detailTabs[id];
           delete courseViews[id];
-          return { resultId: current.resultId === id ? null : current.resultId, detailTabs, courseViews };
+          return { resultId: current.resultId === id ? null : current.resultId, detailTabs, courseViews,
+            expandedResults: current.expandedResults?.filter((resultId) => resultId !== id) };
         });
         setRemovedCount((count) => count + 1);
       }
@@ -239,47 +217,53 @@ export function ScrapeResultsTab({ revision, preferences, onUpdatePreferences }:
             { value: 'cancelled', label: 'Cancelled' },
             { value: 'interrupted', label: 'Interrupted' },
           ]} />
-        <ControlTip label={compact ? 'Restore the expanded results list' : 'Use a narrower results list with shorter rows'}>
-          <Button type="button" size="sm" variant={compact ? 'secondary' : 'outline'} aria-pressed={compact} aria-controls={selected ? listId : undefined}
-            onClick={() => commitWidth(compact ? preferences.expandedResultListWidth ?? DEFAULT_RESULT_LIST_WIDTH : COMPACT_RESULT_LIST_WIDTH)}>
-            {compact ? <PanelLeftOpen data-icon="inline-start" aria-hidden="true" /> : <PanelLeftClose data-icon="inline-start" aria-hidden="true" />}
-            Compact list
+        <ControlTip label={collapsed ? 'Show the results list' : 'Hide the results list'}>
+          <Button type="button" size="sm" variant="outline" aria-expanded={!collapsed} aria-controls={selected ? listId : undefined}
+            onClick={() => commitWidth(collapsed ? preferences.expandedResultListWidth ?? DEFAULT_RESULT_LIST_WIDTH : 0)}>
+            {collapsed ? <PanelLeftOpen data-icon="inline-start" aria-hidden="true" /> : <PanelLeftClose data-icon="inline-start" aria-hidden="true" />}
+            {collapsed ? 'Expand list' : 'Collapse list'}
           </Button>
         </ControlTip>
       </div>
       {removeError && <p className="shrink-0 text-sm text-destructive" role="alert">{removeError}</p>}
       {message && <p className={cn('text-sm', error ? 'text-destructive' : 'text-muted-foreground')} role={error ? 'alert' : 'status'}>{message}</p>}
       {selected && !error && (
-        <div className="relative grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(0,2fr)] gap-2 min-[600px]:grid-cols-[var(--result-list-width)_minmax(0,1fr)] min-[600px]:grid-rows-[minmax(0,1fr)]"
+        <div className={cn('relative grid min-h-0 min-w-0 flex-1 gap-2 min-[600px]:grid-cols-[var(--result-list-width)_minmax(0,1fr)] min-[600px]:grid-rows-[minmax(0,1fr)]',
+          collapsed ? 'grid-rows-[minmax(0,1fr)]' : 'grid-rows-[minmax(0,1fr)_minmax(0,2fr)]')}
           style={{ '--result-list-width': `${listWidth}px` } as CSSProperties}>
-          <ul id={listId} data-density={compact ? 'compact' : 'expanded'} aria-label="Extraction results" tabIndex={0}
-            className={cn('flex min-h-0 min-w-0 flex-col overflow-y-auto overscroll-contain [scrollbar-width:thin]', compact ? 'gap-1' : 'gap-2')}>
+          <ul id={listId} hidden={collapsed} aria-label="Extraction results" tabIndex={0}
+            className="flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain [scrollbar-width:thin]">
             {visible.map((result) => {
               const label = sessionLabel(result);
               const date = result.finishedAt === null ? '' : ` from ${formatDate(result.finishedAt)}`;
+              const expanded = preferences.expandedResults?.includes(result.id) ?? false;
+              const summaryId = `${listId}-${result.id}`;
               return (
                 <li
                   key={result.id}
-                  className={cn('grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-start rounded-lg border',
+                  className={cn('grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center rounded-lg border',
                     selected.id === result.id ? 'border-primary bg-accent' : 'hover:bg-muted')}
                 >
+                  <Button type="button" variant="ghost" size="icon-xs" className="ml-1"
+                    aria-label={`${expanded ? 'Collapse' : 'Expand'} summary for ${label}${date}`} aria-controls={summaryId} aria-expanded={expanded}
+                    onClick={() => onUpdatePreferences((current) => {
+                      const ids = current.expandedResults ?? [];
+                      return { expandedResults: ids.includes(result.id) ? ids.filter((id) => id !== result.id) : [...ids, result.id] };
+                    })}>
+                    <ChevronRight className={cn('transition-transform motion-reduce:transition-none', expanded && 'rotate-90')} aria-hidden="true" />
+                  </Button>
                   <button
                     type="button"
                     aria-pressed={selected.id === result.id}
-                    className={cn('flex min-w-0 flex-col rounded-l-lg pr-0 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-                      compact ? 'gap-0.5 py-1.5 pl-2' : 'gap-1 py-2.5 pl-2.5')}
+                    className="min-w-0 rounded-md py-2 pl-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                     onClick={() => onUpdatePreferences({ resultId: result.id })}
                   >
-                    <span title={compact ? label : undefined} className={cn('max-w-full font-medium', compact ? 'truncate text-xs' : 'wrap-anywhere text-sm')}>{label}</span>
-                    <span className={cn('text-xs text-muted-foreground', compact && 'sr-only')}>{formatDate(result.finishedAt)}</span>
-                    <span className={cn('text-muted-foreground', compact ? 'text-[10px]' : 'text-xs')}>
-                      {result.successfulCourses.length} {compact ? 'OK' : 'successful'} · <span className={cn(result.errorCount > 0 && 'text-destructive')}>{result.errorCount} {result.errorCount === 1 ? 'error' : 'errors'}</span>
-                    </span>
+                    <span className="block wrap-anywhere text-xs font-medium">{label}</span>
                   </button>
                   <AlertDialog>
                     <ControlTip label="Remove this saved result">
                       <AlertDialogTrigger asChild>
-                        <Button type="button" variant="ghost" size={compact ? 'icon-xs' : 'icon-sm'} className={compact ? 'm-0.5' : 'm-1'}
+                        <Button type="button" variant="ghost" size="icon-xs" className="m-1"
                           aria-label={`Remove result for ${label}${date}`} disabled={removing}>
                           <Trash2 aria-hidden="true" />
                         </Button>
@@ -298,6 +282,10 @@ export function ScrapeResultsTab({ revision, preferences, onUpdatePreferences }:
                       </AlertDialogFooter>
                     </AlertDialogContent>
                   </AlertDialog>
+                  <div id={summaryId} hidden={!expanded} className="col-span-3 grid gap-0.5 border-t px-2 py-1.5 text-xs text-muted-foreground">
+                    <span>{formatDate(result.finishedAt)}</span>
+                    <span>{result.successfulCourses.length} successful · <span className={cn(result.errorCount > 0 && 'text-destructive')}>{result.errorCount} {result.errorCount === 1 ? 'error' : 'errors'}</span></span>
+                  </div>
                 </li>
               );
             })}

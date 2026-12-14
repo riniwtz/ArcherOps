@@ -1,13 +1,13 @@
 import { useRef, type PointerEvent } from 'react';
 
 export const DEFAULT_RESULT_LIST_WIDTH = 208;
-export const COMPACT_RESULT_LIST_WIDTH = 144;
-export const COMPACT_RESULT_LIST_THRESHOLD = 168;
 const MIN_WIDTH = 116;
+const COLLAPSE_AT = 36;
 const MAX_WIDTH = 256;
 const KEY_STEP = 12;
 
 export function clampResultListWidth(width: number) {
+  if (width <= COLLAPSE_AT) return 0;
   return Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, width));
 }
 
@@ -34,8 +34,8 @@ export function ResultListResizer({ width, listId, onResize, onCommit }: {
   return (
     <div
       role="separator" tabIndex={0} aria-label="Resize results list" aria-controls={listId} aria-orientation="vertical"
-      aria-valuemin={MIN_WIDTH} aria-valuemax={MAX_WIDTH} aria-valuenow={width}
-      aria-valuetext={`${width} pixels, ${width <= COMPACT_RESULT_LIST_THRESHOLD ? 'compact' : 'expanded'}`}
+      aria-valuemin={0} aria-valuemax={MAX_WIDTH} aria-valuenow={width}
+      aria-valuetext={width === 0 ? 'Collapsed' : `${width} pixels`}
       title="Drag to resize, or use the left and right arrow keys"
       className="absolute inset-y-0 left-[var(--result-list-width)] z-10 hidden w-2 touch-none cursor-col-resize select-none items-center justify-center rounded-sm outline-none hover:bg-accent focus-visible:bg-accent focus-visible:ring-1 focus-visible:ring-ring min-[600px]:flex"
       onPointerDown={(event) => {
@@ -59,9 +59,9 @@ export function ResultListResizer({ width, listId, onResize, onCommit }: {
       onLostPointerCapture={cancelDrag}
       onKeyDown={(event) => {
         const widths: Record<string, number> = {
-          ArrowLeft: width - KEY_STEP,
-          ArrowRight: width + KEY_STEP,
-          Home: MIN_WIDTH,
+          ArrowLeft: width <= MIN_WIDTH ? 0 : width - KEY_STEP,
+          ArrowRight: width === 0 ? MIN_WIDTH : width + KEY_STEP,
+          Home: 0,
           End: MAX_WIDTH,
         };
         const next = widths[event.key];
