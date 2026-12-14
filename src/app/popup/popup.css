@@ -12,3 +12,43 @@ body {
 [data-slot="tabs-content"][hidden] {
   display: none;
 }
+
+.extract-button {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  transition: transform 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+
+.extract-button::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 40%) 50%, transparent 70%);
+  content: '';
+  transform: translateX(-110%);
+}
+
+.extract-button:enabled::before {
+  animation: extract-sweep 5s ease-in-out infinite;
+}
+
+.extract-button:enabled:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 13px color-mix(in oklab, var(--primary) 35%, transparent);
+}
+
+.extract-button:enabled:active {
+  transform: scale(0.97);
+  box-shadow: none;
+}
+
+@keyframes extract-sweep {
+  0%, 52% { transform: translateX(-110%); }
+  85%, 100% { transform: translateX(110%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .extract-button:enabled::before { animation: none; }
+  .extract-button:enabled:hover, .extract-button:enabled:active { transform: none; }
+}

@@ -1,5 +1,7 @@
 import { browser } from 'wxt/browser';
 
+export const ARCHERSHUB_SESSION_COOKIE = '__Secure-SID';
+
 export async function hasSession(tabId?: number): Promise<boolean> {
   const store = tabId === undefined
     ? undefined
@@ -7,7 +9,7 @@ export async function hasSession(tabId?: number): Promise<boolean> {
 
   const cookie = await browser.cookies.get({
     url: 'https://archershub.dlsu.edu.ph/CourseFinder/GetAllDropDownList/',
-    name: '__Secure-SID',
+    name: ARCHERSHUB_SESSION_COOKIE,
     storeId: store?.id,
   });
 

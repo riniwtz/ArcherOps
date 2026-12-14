@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { storage, type StorageItemKey } from 'wxt/utils/storage';
 import { Popup } from '@/app/popup/Popup';
 import { coursesInputStorage } from '@/features/scrape/scrape.storage';
+import { popupPreferencesStorage } from '@/features/scrape/popup/scrape.preferences';
 import '@/assets/global.css';
 
 async function migratePreference(key: StorageItemKey, legacyKey: string) {
@@ -16,11 +17,14 @@ async function migratePreference(key: StorageItemKey, legacyKey: string) {
 }
 
 async function renderPopup() {
-  await migratePreference(coursesInputStorage.key, 'scrape-courses').catch(console.error);
+  const [, preferences] = await Promise.all([
+    migratePreference(coursesInputStorage.key, 'scrape-courses').catch(console.error),
+    popupPreferencesStorage.getValue().catch(() => structuredClone(popupPreferencesStorage.fallback)),
+  ]);
 
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <Popup />
+      <Popup preferences={preferences} />
     </StrictMode>,
   );
 }

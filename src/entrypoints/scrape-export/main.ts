@@ -1,5 +1,6 @@
 import { browser, type Browser } from 'wxt/browser';
 import { readScrapeLogs, readScrapeResult, readScrapeSummary } from '@/features/scrape/scrape.results';
+import { scrapeJobStorage } from '@/features/scrape/scrape.storage';
 import '@/assets/global.css';
 
 const params = new URLSearchParams(location.search);
@@ -9,18 +10,23 @@ const status = document.querySelector<HTMLParagraphElement>('#status')!;
 const retry = document.querySelector<HTMLButtonElement>('#retry')!;
 
 async function readExport() {
-  if (!id || (format !== 'json' && format !== 'logs')) return null;
+  if (!id || (format !== 'json' && format !== 'logs' && format !== 'activity')) return null;
   const summary = await readScrapeSummary(id);
-  if (!summary) return null;
+  if (!summary && format !== 'activity') return null;
 
-  const date = new Date(summary.finishedAt ?? Date.now()).toISOString().replace(/[:.]/g, '-');
+  const date = new Date(summary?.finishedAt ?? Date.now()).toISOString().replace(/[:.]/g, '-');
   const filename = `archerops-extraction-${date}`;
   if (format === 'json') {
     const json = await readScrapeResult(id);
     return json === null ? null : { text: json, filename: `${filename}.json`, type: 'application/json' };
   }
 
-  const logs = await readScrapeLogs(id);
+  let logs = await readScrapeLogs(id);
+  if (format === 'activity' && !logs.length) {
+    const job = await scrapeJobStorage.getValue();
+    if (job?.id !== id || !job.logs?.length) return null;
+    logs = job.logs;
+  }
   const text = logs.map(({ at, level, message }) => `${new Date(at).toISOString()} [${level.toUpperCase()}] ${message}`).join('\n');
   return { text: text ? `${text}\n` : '', filename: `${filename}.log`, type: 'text/plain;charset=utf-8' };
 }
@@ -60,14 +66,15 @@ async function saveFile() {
     // This tab owns the Blob until the download finishes, even when opening the chooser closes the popup.
     const url = URL.createObjectURL(new Blob([file.text], { type: file.type }));
     try {
-      status.textContent = 'Choose where to save the file.';
-      const downloadId = await browser.downloads.download({ url, filename: file.filename, saveAs: true });
+      status.textContent = format === 'activity' ? 'Saving logs…' : 'Choose where to save the file.';
+      const downloadId = await browser.downloads.download({ url, filename: file.filename, saveAs: format !== 'activity' });
       await waitForDownload(downloadId);
     } finally {
       URL.revokeObjectURL(url);
     }
-  } catch {
-    status.textContent = 'Save interrupted. Choose Try again to reopen the file picker.';
+  } catch (error) {
+    console.error('[ArcherOps] Could not save the extraction file:', error);
+    status.textContent = format === 'activity' ? 'Could not save the logs. Choose Try again.' : 'Save interrupted. Choose Try again to reopen the file picker.';
     retry.hidden = false;
     return;
   }
