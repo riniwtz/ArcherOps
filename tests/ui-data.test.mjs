@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { displayValue, buildCourseGroups, filterCourseGroups } from '../src/features/scrape/popup/course-details.ts';
+import { jsonPageOffsets, JSON_PAGE_CHARS } from '../src/features/scrape/popup/json-pages.ts';
 const schedule = '[ MONDAY - 11:00 AM - 12:30 PM : Room - G204 ] | [ WEDNESDAY - 09:15 AM - 10:45 AM : Room - G407 ] | [ THURSDAY - 11:00 AM - 12:30 PM : Room - G204 ]';
 const state = { formatted: true, query: '', expanded: [], filters: { course: '', field: '', value: '', day: '', start: { mode: 'any', first: '', last: '' } } };
 test('portal schedule groups matching meetings in weekday order', () => {
@@ -25,6 +26,15 @@ test('search, field and meeting filters over 118 successful courses (synthetic)'
   assert.equal(filterCourseGroups(groups, { ...state, filters: { ...state.filters, field: 'SECTION', value: 's19' } }).reduce((n, g) => n + g.rows.length, 0), 118);
   assert.equal(filterCourseGroups(groups, { ...state, filters: { ...state.filters, day: 'Thursday', start: { mode: 'between', first: '10:30', last: '11:30' } } }).length, 118);
   assert.equal(filterCourseGroups(groups, { ...state, filters: { ...state.filters, day: 'Wednesday', start: { mode: 'between', first: '10:30', last: '11:30' } } }).length, 0);
+});
+test('JSON pagination preserves all characters and bounds each page', () => {
+  const json = JSON.stringify({ courses: Array.from({ length: 326 }, () => ({ content: 'A'.repeat(400) })), long: '😀'.repeat(50000) }, null, 2);
+  const offsets = jsonPageOffsets(json);
+  const chunks = offsets.slice(0, -1).map((offset, i) => json.slice(offset, offsets[i + 1]));
+  assert.equal(chunks.join(''), json);
+  assert.ok(chunks.every(chunk => chunk.length <= JSON_PAGE_CHARS));
+  assert.ok(chunks.every(chunk => !/[\uD800-\uDBFF]$/.test(chunk)));
+  assert.deepEqual(jsonPageOffsets(''), [0]);
 });
 test('stray outer schedule brackets never leak into formatted room names', () => {
   for (const [start, end, room, expected] of [
