@@ -159,7 +159,7 @@ export function ScrapePanel({ initialPreferences }: { initialPreferences: PopupP
       updateCourses(codes.join('\n'));
       setNotice(`Imported ${codes.length} ${codes.length === 1 ? 'course' : 'courses'}.`);
     } catch {
-      setActionError('Choose a JSON array of seven-character course code strings, such as ["CSARCH2", "stsweng"].');
+      setActionError('Choose a JSON file containing an array of seven-character course code strings.');
     }
   }
 
@@ -283,7 +283,7 @@ export function ScrapePanel({ initialPreferences }: { initialPreferences: PopupP
                   <span className="text-xs text-muted-foreground">One per line</span>
                 </div>
                 <Textarea
-                  id="course-codes" name="courses" required placeholder={'Enter one 7-character code per line, uppercase or lowercase.\nCSARCH2\nstsweng'}
+                  id="course-codes" name="courses" required placeholder="Enter one 7-character code per line, uppercase or lowercase."
                   className="h-22 field-sizing-fixed resize-none overflow-y-auto font-mono text-xs"
                   spellCheck={false} value={courses ?? ''} disabled={courses === null || controlsDisabled}
                   onChange={(event) => updateCourses(event.target.value)}
@@ -304,7 +304,7 @@ export function ScrapePanel({ initialPreferences }: { initialPreferences: PopupP
               <ControlTip label="Replace the course list with codes from a JSON file">
                 <Button type="button" size="sm" variant="outline" disabled={courses === null || controlsDisabled} onClick={() => setConfirmation({
                   title: 'Import course codes from JSON?',
-                  description: <>Choose a JSON file with an array of seven-character course code strings, such as <code className="font-mono">{'["CSARCH2", "stsweng"]'}</code>. The imported codes replace the current list.</>,
+                  description: 'Choose a JSON file containing an array of seven-character course code strings. Uppercase and lowercase are accepted. The imported codes replace the current list.',
                   label: 'Choose JSON file',
                   onConfirm: () => fileInputRef.current?.click(),
                 })}>
