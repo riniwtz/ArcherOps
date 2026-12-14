@@ -16,6 +16,7 @@ export type HistoryView<Status extends string> = {
 export type LogView = HistoryView<ScrapeLog['level']>;
 export type ResultView = HistoryView<ScrapeResultStatus | 'successful' | 'with-errors'>;
 export type DetailTab = 'successful' | 'errors';
+export type CourseView = 'grid' | 'list' | 'table';
 
 export function defaultHistoryView<Status extends string>(): HistoryView<Status> {
   return { query: '', status: 'all', time: { mode: 'any', first: '', last: '' } };
@@ -27,6 +28,9 @@ export type PopupPreferences = {
   results: ResultView;
   resultId: string | null;
   detailTabs: Record<string, DetailTab>;
+  courseViews?: Record<string, CourseView>;
+  resultListWidth?: number;
+  expandedResultListWidth?: number;
   dismissedJobId: string | null;
 };
 

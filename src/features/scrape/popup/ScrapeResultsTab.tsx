@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Braces, Download, Trash2 } from 'lucide-react';
+import { useEffect, useId, useState, type CSSProperties } from 'react';
+import { Braces, Download, PanelLeftClose, PanelLeftOpen, Trash2 } from 'lucide-react';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
@@ -13,9 +13,11 @@ import { openScrapeExport } from '../scrape.export';
 import { listScrapeResults, readScrapeResult } from '../scrape.results';
 import type { ScrapeActionResponse, ScrapeMessage, ScrapeResultSummary } from '../scrape.types';
 import { HistoryControls } from './HistoryControls';
+import { clampResultListWidth, COMPACT_RESULT_LIST_THRESHOLD, COMPACT_RESULT_LIST_WIDTH, DEFAULT_RESULT_LIST_WIDTH, ResultListResizer } from './ResultListResizer';
 import { ScrapeErrors } from './ScrapeActivity';
 import { statusLabels } from './ScrapeJobStatus';
-import { matchesTime, type DetailTab, type PopupPreferences, type UpdatePopupPreferences } from './scrape.preferences';
+import { SuccessfulCourses } from './SuccessfulCourses';
+import { matchesTime, type CourseView, type DetailTab, type PopupPreferences, type UpdatePopupPreferences } from './scrape.preferences';
 
 function formatDate(at: number | null) {
   return at === null ? 'Unavailable' : new Date(at).toLocaleString();
@@ -52,7 +54,13 @@ function ResultJson({ id }: { id: string }) {
   );
 }
 
-function ResultDetails({ result, tab, onTabChange }: { result: ScrapeResultSummary; tab: DetailTab; onTabChange: (tab: DetailTab) => void }) {
+function ResultDetails({ result, tab, courseView, onTabChange, onCourseViewChange }: {
+  result: ScrapeResultSummary;
+  tab: DetailTab;
+  courseView: CourseView;
+  onTabChange: (tab: DetailTab) => void;
+  onCourseViewChange: (view: CourseView) => void;
+}) {
   const [actionError, setActionError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -70,11 +78,11 @@ function ResultDetails({ result, tab, onTabChange }: { result: ScrapeResultSumma
 
   return (
     <section
-      className="flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain rounded-lg border p-3 [scrollbar-gutter:stable]"
+      className="flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain rounded-lg border p-2.5"
       aria-label="Selected result"
       tabIndex={0}
     >
-      <div className="flex shrink-0 flex-col gap-3">
+      <div className="flex shrink-0 flex-col gap-2">
         <div className="min-w-0">
           <h2 className="wrap-anywhere text-sm font-semibold">{sessionLabel(result)}</h2>
           <p className={cn('text-xs', result.errorCount || result.status === 'failed' ? 'text-destructive' : 'text-muted-foreground')}>
@@ -112,7 +120,7 @@ function ResultDetails({ result, tab, onTabChange }: { result: ScrapeResultSumma
       </div>
       {actionError && <p className="text-sm text-destructive" role="alert">{actionError}</p>}
 
-      <dl className="grid shrink-0 grid-cols-2 gap-3 text-sm">
+      <dl className="grid shrink-0 grid-cols-2 gap-2 text-xs">
         <div>
           <dt className="text-xs text-muted-foreground">Finished</dt>
           <dd>{formatDate(result.finishedAt)}</dd>
@@ -122,24 +130,13 @@ function ResultDetails({ result, tab, onTabChange }: { result: ScrapeResultSumma
           <dd>{formatElapsed(result.elapsedMs)}</dd>
         </div>
       </dl>
-      <Tabs value={tab} onValueChange={(value) => onTabChange(value as DetailTab)} className="min-h-36 min-w-0 flex-1">
+      <Tabs value={tab} onValueChange={(value) => onTabChange(value as DetailTab)} className="min-h-28 min-w-0 flex-1 min-[600px]:min-h-0">
         <TabsList aria-label="Result details" className="grid w-full shrink-0 grid-cols-2">
           <TabsTrigger value="successful">Successful courses ({result.successfulCourses.length})</TabsTrigger>
           <TabsTrigger value="errors">Errors ({result.errorCount})</TabsTrigger>
         </TabsList>
-        <TabsContent value="successful" className="min-h-0 min-w-0 overflow-y-auto pr-1 [scrollbar-gutter:stable]">
-          <div className="flex min-w-0 flex-col gap-2">
-            {result.successfulCourses.length ? (
-              <ul className="flex flex-wrap gap-1.5" aria-label="Successful courses">
-                {result.successfulCourses.map((code) => (
-                  <li key={code} className="max-w-full wrap-anywhere rounded-md border px-2 py-1 font-mono text-xs">{code}</li>
-                ))}
-              </ul>
-            ) : <p className="text-sm text-muted-foreground">No courses completed successfully.</p>}
-            {result.coursesWithData.length > result.successfulCourses.length && (
-              <p className="text-xs text-muted-foreground">View JSON to see responses from partially extracted courses.</p>
-            )}
-          </div>
+        <TabsContent value="successful" className="flex min-h-0 min-w-0 flex-col gap-1.5 overflow-hidden">
+          <SuccessfulCourses result={result} view={courseView} onViewChange={onCourseViewChange} />
         </TabsContent>
         <TabsContent value="errors" className="min-h-0 min-w-0 overflow-y-auto pr-1 [scrollbar-gutter:stable]">
           <ScrapeErrors id={result.id} expectedErrors={result.errorCount} />
@@ -159,6 +156,22 @@ export function ScrapeResultsTab({ revision, preferences, onUpdatePreferences }:
   const [removedCount, setRemovedCount] = useState(0);
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState('');
+  const [dragWidth, setDragWidth] = useState<number | null>(null);
+  const listId = useId();
+  const listWidth = clampResultListWidth(dragWidth ?? preferences.resultListWidth ?? DEFAULT_RESULT_LIST_WIDTH);
+  const compact = listWidth <= COMPACT_RESULT_LIST_THRESHOLD;
+
+  function commitWidth(width: number) {
+    if (width === preferences.resultListWidth) {
+      setDragWidth(null);
+      return;
+    }
+    onUpdatePreferences(width > COMPACT_RESULT_LIST_THRESHOLD
+      ? { resultListWidth: width, expandedResultListWidth: width }
+      : { resultListWidth: width });
+    setDragWidth(null);
+  }
+
   useEffect(() => {
     let active = true;
     void listScrapeResults().then((history) => {
@@ -184,8 +197,10 @@ export function ScrapeResultsTab({ revision, preferences, onUpdatePreferences }:
         setResults((history) => history?.filter((result) => result.id !== id) ?? null);
         onUpdatePreferences((current) => {
           const detailTabs = { ...current.detailTabs };
+          const courseViews = { ...current.courseViews };
           delete detailTabs[id];
-          return { resultId: current.resultId === id ? null : current.resultId, detailTabs };
+          delete courseViews[id];
+          return { resultId: current.resultId === id ? null : current.resultId, detailTabs, courseViews };
         });
         setRemovedCount((count) => count + 1);
       }
@@ -213,7 +228,7 @@ export function ScrapeResultsTab({ revision, preferences, onUpdatePreferences }:
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 p-1">
-      <div className="flex shrink-0">
+      <div className="flex shrink-0 items-center gap-2">
         <HistoryControls name="results" placeholder="Search for a course, session, or status" timeLabel="Finished date and time" view={view}
           onChange={(results) => onUpdatePreferences({ results })} statusOptions={[
             { value: 'all', label: 'All results' },
@@ -224,12 +239,21 @@ export function ScrapeResultsTab({ revision, preferences, onUpdatePreferences }:
             { value: 'cancelled', label: 'Cancelled' },
             { value: 'interrupted', label: 'Interrupted' },
           ]} />
+        <ControlTip label={compact ? 'Restore the expanded results list' : 'Use a narrower results list with shorter rows'}>
+          <Button type="button" size="sm" variant={compact ? 'secondary' : 'outline'} aria-pressed={compact} aria-controls={selected ? listId : undefined}
+            onClick={() => commitWidth(compact ? preferences.expandedResultListWidth ?? DEFAULT_RESULT_LIST_WIDTH : COMPACT_RESULT_LIST_WIDTH)}>
+            {compact ? <PanelLeftOpen data-icon="inline-start" aria-hidden="true" /> : <PanelLeftClose data-icon="inline-start" aria-hidden="true" />}
+            Compact list
+          </Button>
+        </ControlTip>
       </div>
       {removeError && <p className="shrink-0 text-sm text-destructive" role="alert">{removeError}</p>}
       {message && <p className={cn('text-sm', error ? 'text-destructive' : 'text-muted-foreground')} role={error ? 'alert' : 'status'}>{message}</p>}
       {selected && !error && (
-        <div className="grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(0,2fr)] gap-3 min-[600px]:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] min-[600px]:grid-rows-[minmax(0,1fr)]">
-          <ul className="flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain pr-1.5 [scrollbar-gutter:stable]" aria-label="Extraction results" tabIndex={0}>
+        <div className="relative grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(0,2fr)] gap-2 min-[600px]:grid-cols-[var(--result-list-width)_minmax(0,1fr)] min-[600px]:grid-rows-[minmax(0,1fr)]"
+          style={{ '--result-list-width': `${listWidth}px` } as CSSProperties}>
+          <ul id={listId} data-density={compact ? 'compact' : 'expanded'} aria-label="Extraction results" tabIndex={0}
+            className={cn('flex min-h-0 min-w-0 flex-col overflow-y-auto overscroll-contain [scrollbar-width:thin]', compact ? 'gap-1' : 'gap-2')}>
             {visible.map((result) => {
               const label = sessionLabel(result);
               const date = result.finishedAt === null ? '' : ` from ${formatDate(result.finishedAt)}`;
@@ -242,17 +266,20 @@ export function ScrapeResultsTab({ revision, preferences, onUpdatePreferences }:
                   <button
                     type="button"
                     aria-pressed={selected.id === result.id}
-                    className="flex min-w-0 flex-col gap-1 rounded-l-lg p-2.5 pr-0 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    className={cn('flex min-w-0 flex-col rounded-l-lg pr-0 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                      compact ? 'gap-0.5 py-1.5 pl-2' : 'gap-1 py-2.5 pl-2.5')}
                     onClick={() => onUpdatePreferences({ resultId: result.id })}
                   >
-                    <span className="wrap-anywhere text-sm font-medium">{label}</span>
-                    <span className="text-xs text-muted-foreground">{formatDate(result.finishedAt)}</span>
-                    <span className="text-xs text-muted-foreground">{result.successfulCourses.length} successful · <span className={cn(result.errorCount > 0 && 'text-destructive')}>{result.errorCount} {result.errorCount === 1 ? 'error' : 'errors'}</span></span>
+                    <span title={compact ? label : undefined} className={cn('max-w-full font-medium', compact ? 'truncate text-xs' : 'wrap-anywhere text-sm')}>{label}</span>
+                    <span className={cn('text-xs text-muted-foreground', compact && 'sr-only')}>{formatDate(result.finishedAt)}</span>
+                    <span className={cn('text-muted-foreground', compact ? 'text-[10px]' : 'text-xs')}>
+                      {result.successfulCourses.length} {compact ? 'OK' : 'successful'} · <span className={cn(result.errorCount > 0 && 'text-destructive')}>{result.errorCount} {result.errorCount === 1 ? 'error' : 'errors'}</span>
+                    </span>
                   </button>
                   <AlertDialog>
                     <ControlTip label="Remove this saved result">
                       <AlertDialogTrigger asChild>
-                        <Button type="button" variant="ghost" size="icon-sm" className="m-1"
+                        <Button type="button" variant="ghost" size={compact ? 'icon-xs' : 'icon-sm'} className={compact ? 'm-0.5' : 'm-1'}
                           aria-label={`Remove result for ${label}${date}`} disabled={removing}>
                           <Trash2 aria-hidden="true" />
                         </Button>
@@ -275,8 +302,10 @@ export function ScrapeResultsTab({ revision, preferences, onUpdatePreferences }:
               );
             })}
           </ul>
-          <ResultDetails key={selected.id} result={selected} tab={preferences.detailTabs[selected.id] ?? 'successful'}
-            onTabChange={(tab) => onUpdatePreferences((current) => ({ detailTabs: { ...current.detailTabs, [selected.id]: tab } }))} />
+          <ResultListResizer width={listWidth} listId={listId} onResize={setDragWidth} onCommit={commitWidth} />
+          <ResultDetails key={selected.id} result={selected} tab={preferences.detailTabs[selected.id] ?? 'successful'} courseView={preferences.courseViews?.[selected.id] ?? 'grid'}
+            onTabChange={(tab) => onUpdatePreferences((current) => ({ detailTabs: { ...current.detailTabs, [selected.id]: tab } }))}
+            onCourseViewChange={(view) => onUpdatePreferences((current) => ({ courseViews: { ...current.courseViews, [selected.id]: view } }))} />
         </div>
       )}
     </div>
