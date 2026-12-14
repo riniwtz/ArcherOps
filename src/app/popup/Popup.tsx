@@ -22,7 +22,7 @@ export function Popup({ preferences }: { preferences: PopupPreferences }) {
                 </Button>
               </DialogTrigger>
             </ControlTip>
-            <DialogContent className="max-h-[calc(100vh-2rem)] overflow-y-auto">
+            <DialogContent className="help-dialog max-h-[calc(100vh-2rem)] overflow-y-auto" overlayClassName="help-dialog-overlay">
               <DialogHeader>
                 <DialogTitle>How to use ArcherOps</DialogTitle>
                 <DialogDescription>Sign in to ArchersHub in this browser first, then open ArcherOps.</DialogDescription>

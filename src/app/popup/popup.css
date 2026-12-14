@@ -105,6 +105,39 @@ body {
   .result-layout[data-dragging="true"] .result-history-list { transition: none; }
   .result-layout[data-dragging="true"][data-preview-collapsed="false"] .result-history-list { opacity: 1; pointer-events: auto; }
 }
+/* The sticky shell is square and opaque, and owns no border. Only the
+   trigger and the body draw borders, so no outer-card border or scrolling
+   text can bleed through the rounded header corners. Stick flush to the
+   viewport edge: a positive top offset exposes a strip of scrolling text. */
+.course-list-scroll { background: var(--background); padding-block: 0; border-radius: 0; }
+.course-accordion-header { top: 0; background: var(--background); }
+.course-accordion-trigger {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+}
+.course-accordion-trigger[data-state="closed"] { border-radius: var(--radius-md); }
+.course-accordion-body {
+  border: 1px solid var(--border);
+  border-top: 0;
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+  overflow: hidden;
+}
+.course-accordion-content { overflow: hidden; }
+.course-accordion-content[data-state="open"] { animation: course-accordion-in 190ms cubic-bezier(.2,.8,.2,1); }
+.course-accordion-content[data-state="closed"] { animation: course-accordion-out 160ms ease; }
+@keyframes course-accordion-in { from { height: 0; opacity: .5; } to { height: var(--radix-accordion-content-height); opacity: 1; } }
+@keyframes course-accordion-out { from { height: var(--radix-accordion-content-height); opacity: 1; } to { height: 0; opacity: .5; } }
+.help-dialog[data-state="open"],
+.course-full-view[data-state="open"] { animation: course-full-view-in 200ms cubic-bezier(.2,.8,.2,1) both; }
+.help-dialog[data-state="closed"],
+.course-full-view[data-state="closed"] { animation: course-full-view-out 160ms ease both; }
+@keyframes course-full-view-in { from { opacity: 0; transform: translateY(8px) scale(.99); } to { opacity: 1; transform: none; } }
+@keyframes course-full-view-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(6px) scale(.995); } }
+.help-dialog-overlay[data-state="open"] { animation: help-overlay-in 200ms ease both; }
+.help-dialog-overlay[data-state="closed"] { animation: help-overlay-out 160ms ease both; }
+@keyframes help-overlay-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes help-overlay-out { from { opacity: 1; } to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   .result-layout, .result-layout[data-collapsed="true"], .result-list-resizer, .result-history-list, .result-list-grip { transition: none; }
+  .course-accordion-content[data-state], .course-full-view[data-state], .help-dialog[data-state], .help-dialog-overlay[data-state] { animation: none; }
 }

@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useMemo } from 'react';
 import { ListFilter, Search } from 'lucide-react';
 import { Popover } from 'radix-ui';
 import { Button } from '@/components/ui/button';
@@ -16,9 +16,15 @@ export function CourseDetailFilters({ groups, state, onChange }: {
 }) {
   const id = useId();
   const { filters } = state;
-  const rows = groups.flatMap((group) => group.rows);
-  const fields = [...new Set(rows.flatMap((row) => [...row.fields.keys()]))].sort((a, b) => a.localeCompare(b));
-  const days = new Set(rows.flatMap((row) => row.meetings.flatMap((meeting) => meeting.days)));
+  const { fields, days } = useMemo(() => {
+    const fields = new Set<string>();
+    const days = new Set<string>();
+    for (const group of groups) for (const row of group.rows) {
+      for (const field of row.fields.keys()) fields.add(field);
+      for (const meeting of row.meetings) for (const day of meeting.days) days.add(day);
+    }
+    return { fields: [...fields].sort((a, b) => a.localeCompare(b)), days };
+  }, [groups]);
   const filtering = hasCourseFilters(filters);
   const reversed = filters.start.mode === 'between' && !!filters.start.first && !!filters.start.last && filters.start.first > filters.start.last;
 
