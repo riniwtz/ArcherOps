@@ -1,0 +1,14 @@
+body {
+  inline-size: 45rem;
+  block-size: 36.5rem;
+  max-inline-size: 100%;
+  overflow: hidden;
+}
+
+#root {
+  block-size: 100%;
+}
+
+[data-slot="tabs-content"][hidden] {
+  display: none;
+}
