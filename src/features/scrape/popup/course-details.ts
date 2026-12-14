@@ -10,10 +10,13 @@ const DAY_CODES: Record<string, string> = {
   m: 'Monday', mon: 'Monday', t: 'Tuesday', tu: 'Tuesday', tue: 'Tuesday', w: 'Wednesday', wed: 'Wednesday',
   th: 'Thursday', thu: 'Thursday', thur: 'Thursday', f: 'Friday', fri: 'Friday', sa: 'Saturday', sat: 'Saturday', su: 'Sunday', sun: 'Sunday',
 };
-const DAY_KEYS = ['day', 'days', 'dayofweek', 'weekday', 'scheduleday', 'scheduledays', 'meetingday', 'classday'];
-const START_KEYS = ['start', 'starttime', 'schedulestart', 'timestart', 'from', 'timefrom', 'timein', 'begintime'];
-const END_KEYS = ['end', 'endtime', 'scheduleend', 'timeend', 'to', 'timeto', 'timeout', 'finishtime'];
-const ROOM_KEYS = ['room', 'roomname', 'roomcode', 'location', 'venue', 'classroom'];
+const DAY_KEYS = ['day', 'days', 'dayname', 'daycode', 'dayofweek', 'weekday', 'scheduleday', 'scheduledays', 'schedday', 'meetingday', 'classday'];
+const START_KEYS = ['start', 'starttime', 'schedulestart', 'schedulestarttime', 'schedstarttime', 'timestart', 'from', 'timefrom', 'timein', 'begintime'];
+const END_KEYS = ['end', 'endtime', 'scheduleend', 'scheduleendtime', 'schedendtime', 'timeend', 'to', 'timeto', 'timeout', 'finishtime'];
+const RANGE_KEYS = ['time', 'timerange', 'scheduletime', 'schedtime', 'meetingtime', 'classtime'];
+const ROOM_KEYS = ['room', 'roomname', 'roomcode', 'roomdesc', 'roomdescription', 'location', 'venue', 'classroom'];
+const TIME_TEXT = String.raw`\d{1,2}(?:[:.]?\d{2})?(?::\d{2}(?:\.\d+)?)?(?:\s*[ap]\.?m\.?)?`;
+const MEETING_TEXT = new RegExp(String.raw`^(.+?)[\s,;]+(${TIME_TEXT})\s*(?:[-–—]|\bto\b)\s*(${TIME_TEXT})(?:[\s,;]+(.+))?$`, 'i');
 
 export function isRecord(value: unknown): value is CourseDetails {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -27,14 +30,14 @@ function keyOf(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
-function isSchedule(field: string) {
+export function isSchedule(field: string) {
   return /sched|timetable|meeting|classtime/i.test(field);
 }
 
 function dayNames(value: unknown): string[] {
   if (Array.isArray(value)) return value.flatMap(dayNames);
   if (typeof value !== 'string') return [];
-  return value.toLowerCase().split(/[\s,;/&+]+/).flatMap((part) => {
+  return value.toLowerCase().replaceAll('.', '').split(/[\s,;/&+]+/).flatMap((part) => {
     const day = DAYS.find((name) => name.toLowerCase() === part) ?? (Object.hasOwn(DAY_CODES, part) ? DAY_CODES[part] : undefined);
     if (day) return [day];
     // The portal may combine short day codes, for example MW or TTh.
@@ -45,14 +48,40 @@ function dayNames(value: unknown): string[] {
 
 function minutes(value: unknown) {
   if (typeof value !== 'string' && typeof value !== 'number') return null;
-  const match = String(value).trim().match(/^(\d{1,2})(?::?(\d{2}))?(?::\d{2})?\s*([ap]m)?$/i);
+  const match = String(value).trim().match(/^(\d{1,2})(?:[:.]?(\d{2}))?(?::\d{2}(?:\.\d+)?)?\s*([ap]\.?m\.?)?$/i);
   if (!match) return null;
   let hour = Number(match[1]);
   const minute = Number(match[2] ?? 0);
-  const period = match[3]?.toLowerCase();
+  const period = match[3]?.toLowerCase().replaceAll('.', '');
   if (minute > 59 || hour > 23 || (period && (hour < 1 || hour > 12))) return null;
   if (period) hour = (hour % 12) + (period === 'pm' ? 12 : 0);
   return hour * 60 + minute;
+}
+
+function timeRange(value: unknown) {
+  if (typeof value !== 'string') return null;
+  const [start, end, extra] = value.split(/\s*(?:[-–—]|\bto\b)\s*/i);
+  return extra === undefined && start !== undefined && end !== undefined && minutes(start) !== null && minutes(end) !== null
+    ? [start, end] as const : null;
+}
+
+function scheduleData(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(scheduleData);
+  if (typeof value !== 'string') return value;
+  const text = value.trim();
+  if (text.startsWith('[') || text.startsWith('{')) {
+    try {
+      return scheduleData(JSON.parse(text));
+    } catch {
+      // A text schedule can also begin with a bracket.
+    }
+  }
+  const lines = text.split(/<br\s*\/?>|\r?\n/i).filter((line) => line.trim());
+  if (lines.length > 1) return lines.map(scheduleData);
+  const line = lines[0]?.trim() ?? '';
+  const cells = line.split(/\s*[|·]\s*|\t+/).map((cell) => cell.trim());
+  const plainMeeting = line.match(MEETING_TEXT);
+  return tupleMeeting(cells) ?? (plainMeeting ? tupleMeeting(plainMeeting.slice(1)) : null) ?? line;
 }
 
 function clock(value: unknown) {
@@ -65,14 +94,18 @@ function clock(value: unknown) {
 function meetingFields(record: CourseDetails) {
   const entries = Object.entries(record);
   const pick = (keys: string[]) => entries.find(([name]) => keys.includes(keyOf(name)));
-  return { entries, day: pick(DAY_KEYS), start: pick(START_KEYS), end: pick(END_KEYS), room: pick(ROOM_KEYS) };
+  const rangeField = pick(RANGE_KEYS);
+  return { entries, day: pick(DAY_KEYS), start: pick(START_KEYS), end: pick(END_KEYS), room: pick(ROOM_KEYS),
+    rangeField, range: timeRange(rangeField?.[1]) };
 }
 
 function tupleMeeting(value: unknown[]) {
   const [day, start, end, room] = value;
-  return value.length >= 3 && value.length <= 4 && dayNames(day).length && minutes(start) !== null && minutes(end) !== null
-    ? { day, start, end, ...(room !== undefined && { room }) }
-    : null;
+  if (!dayNames(day).length) return null;
+  const range = value.length <= 3 ? timeRange(start) : null;
+  if (range) return { day, start: range[0], end: range[1], ...(end !== undefined && { room: end }) };
+  return value.length >= 3 && value.length <= 4 && minutes(start) !== null && minutes(end) !== null
+    ? { day, start, end, ...(room !== undefined && { room }) } : null;
 }
 
 function collectMeetings(value: unknown): Meeting[] {
@@ -81,11 +114,11 @@ function collectMeetings(value: unknown): Meeting[] {
     return meeting ? collectMeetings(meeting) : value.flatMap(collectMeetings);
   }
   if (!isRecord(value)) return [];
-  const { day, start, end } = meetingFields(value);
+  const { day, start, end, range } = meetingFields(value);
   const days = dayNames(day?.[1]);
-  const startTime = minutes(start?.[1]);
-  const meeting = days.length || (startTime !== null && end) ? [{ days, start: startTime }] : [];
-  return [...meeting, ...Object.values(value).flatMap(collectMeetings)];
+  const startTime = minutes(start?.[1] ?? range?.[0]);
+  const meeting = days.length || (startTime !== null && (end || range)) ? [{ days, start: startTime }] : [];
+  return [...meeting, ...Object.entries(value).flatMap(([field, entry]) => collectMeetings(isSchedule(field) ? scheduleData(entry) : entry))];
 }
 
 function scheduleText(value: unknown): string {
@@ -94,17 +127,17 @@ function scheduleText(value: unknown): string {
     return meeting ? scheduleText(meeting) : value.map(scheduleText).join('\n') || '—';
   }
   if (!isRecord(value)) return readable(value);
-  const { entries, day, start, end, room } = meetingFields(value);
-  if (!day && !start && !end && !room) return readable(value);
-  const time = [start, end].flatMap((field) => field ? [clock(field[1])] : []).join('–');
+  const { entries, day, start, end, room, rangeField, range } = meetingFields(value);
+  if (!day && !start && !end && !room && !range) return readable(value);
+  const time = [start?.[1] ?? range?.[0], end?.[1] ?? range?.[1]].filter((part) => part !== undefined).map(clock).join('–');
   const days = dayNames(day?.[1]);
   const main = [day ? days.join(', ') || readable(day[1]) : '', time, room ? readable(room[1]) : ''].filter(Boolean).join(' · ');
-  const used = new Set([day?.[0], start?.[0], end?.[0], room?.[0]]);
+  const used = new Set([day?.[0], start?.[0], end?.[0], room?.[0], range ? rangeField?.[0] : undefined]);
   return [main, ...entries.filter(([name]) => !used.has(name)).map(formatEntry)].filter(Boolean).join('\n');
 }
 
 function formatEntry([name, value]: [string, unknown]) {
-  return `${fieldLabel(name)}: ${isSchedule(name) ? scheduleText(value) : readable(value)}`;
+  return `${fieldLabel(name)}: ${displayValue(name, value, true)}`;
 }
 
 function readable(value: unknown): string {
@@ -115,7 +148,7 @@ function readable(value: unknown): string {
 }
 
 export function displayValue(field: string, value: unknown, formatted: boolean) {
-  if (formatted) return isSchedule(field) ? scheduleText(value) : readable(value);
+  if (formatted) return isSchedule(field) ? scheduleText(scheduleData(value)) : readable(value);
   if (value === undefined || value === '') return '—';
   return typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value);
 }
