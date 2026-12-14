@@ -18,7 +18,7 @@ import { clampResultListWidth, DEFAULT_RESULT_LIST_WIDTH, ResultListResizer } fr
 import { ScrapeErrors } from './ScrapeActivity';
 import { statusLabels } from './ScrapeJobStatus';
 import { SuccessfulCourses } from './SuccessfulCourses';
-import { matchesTime, type CourseView, type DetailTab, type PopupPreferences, type UpdatePopupPreferences } from './scrape.preferences';
+import { DEFAULT_COURSE_EXPLORER, matchesTime, type CourseExplorerState, type CourseView, type DetailTab, type PopupPreferences, type UpdatePopupPreferences } from './scrape.preferences';
 
 function formatDate(at: number | null) {
   return at === null ? 'Unavailable' : new Date(at).toLocaleString();
@@ -35,12 +35,14 @@ function sessionLabel(result: ScrapeResultSummary) {
   return result.sessionName ?? (result.academicSession ? `Academic session ${result.academicSession}` : 'Archived extraction');
 }
 
-function ResultDetails({ result, tab, courseView, onTabChange, onCourseViewChange }: {
+function ResultDetails({ result, tab, courseView, courseExplorer, onTabChange, onCourseViewChange, onCourseExplorerChange }: {
   result: ScrapeResultSummary;
   tab: DetailTab;
   courseView: CourseView;
+  courseExplorer: CourseExplorerState;
   onTabChange: (tab: DetailTab) => void;
   onCourseViewChange: (view: CourseView) => void;
+  onCourseExplorerChange: (patch: Partial<CourseExplorerState>) => void;
 }) {
   const [actionError, setActionError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -112,7 +114,7 @@ function ResultDetails({ result, tab, courseView, onTabChange, onCourseViewChang
           <TabsTrigger value="errors">Errors ({result.errorCount})</TabsTrigger>
         </TabsList>
         <TabsContent value="successful" className="flex min-h-0 min-w-0 flex-col gap-1.5 overflow-hidden">
-          <SuccessfulCourses result={result} view={courseView} onViewChange={onCourseViewChange} />
+          <SuccessfulCourses result={result} view={courseView} onViewChange={onCourseViewChange} state={courseExplorer} onChange={onCourseExplorerChange} />
         </TabsContent>
         <TabsContent value="errors" className="min-h-0 min-w-0 overflow-y-auto pr-1 [scrollbar-gutter:stable]">
           <ScrapeErrors id={result.id} expectedErrors={result.errorCount} />
@@ -175,9 +177,11 @@ export function ScrapeResultsTab({ revision, preferences, onUpdatePreferences }:
         onUpdatePreferences((current) => {
           const detailTabs = { ...current.detailTabs };
           const courseViews = { ...current.courseViews };
+          const courseExplorer = { ...current.courseExplorer };
           delete detailTabs[id];
           delete courseViews[id];
-          return { resultId: current.resultId === id ? null : current.resultId, detailTabs, courseViews,
+          delete courseExplorer[id];
+          return { resultId: current.resultId === id ? null : current.resultId, detailTabs, courseViews, courseExplorer,
             expandedResults: current.expandedResults?.filter((resultId) => resultId !== id) };
         });
         setRemovedCount((count) => count + 1);
@@ -292,8 +296,12 @@ export function ScrapeResultsTab({ revision, preferences, onUpdatePreferences }:
           </ul>
           <ResultListResizer width={listWidth} listId={listId} onResize={setDragWidth} onCommit={commitWidth} />
           <ResultDetails key={selected.id} result={selected} tab={preferences.detailTabs[selected.id] ?? 'successful'} courseView={preferences.courseViews?.[selected.id] ?? 'grid'}
+            courseExplorer={preferences.courseExplorer?.[selected.id] ?? DEFAULT_COURSE_EXPLORER}
             onTabChange={(tab) => onUpdatePreferences((current) => ({ detailTabs: { ...current.detailTabs, [selected.id]: tab } }))}
-            onCourseViewChange={(view) => onUpdatePreferences((current) => ({ courseViews: { ...current.courseViews, [selected.id]: view } }))} />
+            onCourseViewChange={(view) => onUpdatePreferences((current) => ({ courseViews: { ...current.courseViews, [selected.id]: view } }))}
+            onCourseExplorerChange={(patch) => onUpdatePreferences((current) => ({
+              courseExplorer: { ...current.courseExplorer, [selected.id]: { ...(current.courseExplorer?.[selected.id] ?? DEFAULT_COURSE_EXPLORER), ...patch } },
+            }))} />
         </div>
       )}
     </div>
