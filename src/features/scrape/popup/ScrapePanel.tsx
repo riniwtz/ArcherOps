@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import type { Browser } from 'wxt/browser';
-import { DatabaseArrowDown, Download, LogIn, RefreshCw, RotateCcw, Upload } from 'lucide-react';
+import { ClipboardList, DatabaseArrowDown, Download, FolderOpen, LogIn, RefreshCw, RotateCcw, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ControlTip } from '@/components/ui/control-tip';
@@ -253,9 +253,9 @@ export function ScrapePanel({ initialPreferences }: { initialPreferences: PopupP
         </div>
       )}
       <TabsList aria-label="Scrape views" className="grid w-full shrink-0 grid-cols-3">
-        <TabsTrigger value="extraction">Extraction</TabsTrigger>
-        <TabsTrigger value="logs">Logs</TabsTrigger>
-        <TabsTrigger value="results">Results</TabsTrigger>
+        <TabsTrigger value="extraction"><DatabaseArrowDown aria-hidden="true" /> Extraction</TabsTrigger>
+        <TabsTrigger value="logs"><ClipboardList aria-hidden="true" /> Logs</TabsTrigger>
+        <TabsTrigger value="results"><FolderOpen aria-hidden="true" /> Results</TabsTrigger>
       </TabsList>
 
       <TabsContent value="extraction" className="min-h-0 overflow-y-auto [scrollbar-gutter:stable]">
