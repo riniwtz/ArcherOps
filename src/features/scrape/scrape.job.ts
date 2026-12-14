@@ -248,7 +248,7 @@ export async function startScrape(request: StartScrapeRequest): Promise<StartScr
   const { courses, selectedAcademicSession, concurrency } = request;
   const { codes, invalid } = parseCourseCodes(typeof courses === 'string' ? courses : '');
   if (!codes.length) return { error: 'Enter at least one course code.' };
-  if (invalid.length) return { error: 'Use seven letters or digits per course code, one code per line.' };
+  if (invalid.length) return { error: 'Enter one seven-character course code per line. Use letters and digits with optional internal dashes.' };
   const sessionId = parseAcademicSessionId(selectedAcademicSession);
   if (sessionId === null) return { error: 'Select a valid academic session.' };
   const academicSession = String(sessionId);

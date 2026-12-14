@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import type { Browser } from 'wxt/browser';
-import { DatabaseArrowDown, LogIn, RefreshCw, RotateCcw, Upload } from 'lucide-react';
+import { DatabaseArrowDown, Download, LogIn, RefreshCw, RotateCcw, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ControlTip } from '@/components/ui/control-tip';
@@ -11,6 +11,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { ARCHERSHUB_SESSION_COOKIE } from '@/lib/auth-check';
+import { downloadCourseCodes } from '../scrape.export';
 import { isCourseCode, parseAcademicSessionId, parseCourseCodes, readAcademicSessions } from '../scrape.parser';
 import {
   academicSessionsStorage, coursesInputStorage, scrapeConcurrencyStorage, scrapeJobStorage, selectedSessionStorage,
@@ -42,6 +43,7 @@ export function ScrapePanel({ initialPreferences }: { initialPreferences: PopupP
   const [actionError, setActionError] = useState('');
   const [notice, setNotice] = useState('');
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   const savePreferences: UpdatePopupPreferences = (patch) => {
     const current = preferencesRef.current;
@@ -127,6 +129,8 @@ export function ScrapePanel({ initialPreferences }: { initialPreferences: PopupP
     && preferredSession !== null && concurrencyValid;
   const displayJob = !isExtracting && job?.id === preferences.dismissedJobId ? null : job;
   const feedback = notice || (signedIn && academicSessions?.length === 0 ? 'Refresh course lists to load academic sessions.' : '');
+  const courseInput = parseCourseCodes(courses ?? '');
+  const canExport = courseInput.codes.length > 0 && !courseInput.invalid.length && !exporting;
 
   function updateCourses(value: string) {
     setCourses(value);
@@ -159,8 +163,26 @@ export function ScrapePanel({ initialPreferences }: { initialPreferences: PopupP
       updateCourses(codes.join('\n'));
       setNotice(`Imported ${codes.length} ${codes.length === 1 ? 'course' : 'courses'}.`);
     } catch {
-      setActionError('Choose a JSON file containing an array of seven-character course code strings.');
+      setActionError('Choose a JSON array of seven-character course codes. Letters, digits, and internal dashes are accepted.');
     }
+  }
+
+  function confirmCourseExport() {
+    if (!canExport) return;
+    const { codes } = courseInput;
+    setNotice('');
+    setActionError('');
+    setConfirmation({
+      title: 'Export course codes as JSON?',
+      description: `Download ${codes.length} ${codes.length === 1 ? 'code' : 'codes'} as a JSON array you can import back into ArcherOps.`,
+      label: 'Export JSON',
+      onConfirm: () => {
+        setExporting(true);
+        void downloadCourseCodes(codes).catch(() => {
+          setActionError('Could not export the course codes. Try again.');
+        }).finally(() => setExporting(false));
+      },
+    });
   }
 
   async function runAction(message: ScrapeAction, failureMessage: string) {
@@ -203,7 +225,7 @@ export function ScrapePanel({ initialPreferences }: { initialPreferences: PopupP
     const { codes, invalid } = parseCourseCodes(String(form.get('courses') ?? ''));
     setNotice('');
     if (!codes.length || invalid.length) {
-      setActionError('Enter one seven-character course code per line, using letters and digits.');
+      setActionError('Enter one seven-character course code per line. Use letters and digits with optional internal dashes.');
       return;
     }
     setActionError('');
@@ -283,7 +305,7 @@ export function ScrapePanel({ initialPreferences }: { initialPreferences: PopupP
                   <span className="text-xs text-muted-foreground">One per line</span>
                 </div>
                 <Textarea
-                  id="course-codes" name="courses" required placeholder="Enter one 7-character code per line, uppercase or lowercase."
+                  id="course-codes" name="courses" required placeholder="Enter one 7-character code per line. Uppercase, lowercase, and internal dashes are accepted."
                   className="h-22 field-sizing-fixed resize-none overflow-y-auto font-mono text-xs"
                   spellCheck={false} value={courses ?? ''} disabled={courses === null || controlsDisabled}
                   onChange={(event) => updateCourses(event.target.value)}
@@ -304,12 +326,17 @@ export function ScrapePanel({ initialPreferences }: { initialPreferences: PopupP
               <ControlTip label="Replace the course list with codes from a JSON file">
                 <Button type="button" size="sm" variant="outline" disabled={courses === null || controlsDisabled} onClick={() => setConfirmation({
                   title: 'Import course codes from JSON?',
-                  description: 'Choose a JSON file containing an array of seven-character course code strings. Uppercase and lowercase are accepted. The imported codes replace the current list.',
+                  description: 'Choose a JSON array of seven-character course codes. Codes can contain uppercase or lowercase letters, digits, and internal dashes. The imported codes replace the current list.',
                   label: 'Choose JSON file',
                   onConfirm: () => fileInputRef.current?.click(),
                 })}>
                   <Upload data-icon="inline-start" aria-hidden="true" />
                   Import JSON
+                </Button>
+              </ControlTip>
+              <ControlTip label="Download the entered course codes as an importable JSON file">
+                <Button type="button" size="sm" variant="outline" disabled={!canExport} onClick={confirmCourseExport}>
+                  <Download data-icon="inline-start" aria-hidden="true" /> Export as JSON
                 </Button>
               </ControlTip>
               <ControlTip label="Get the latest terms and course list from ArchersHub">

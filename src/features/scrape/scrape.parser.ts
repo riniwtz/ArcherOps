@@ -1,7 +1,8 @@
 import type { AcademicSessionsCache, AcademicSessionType, CourseRecords } from './scrape.types';
 
 export function isCourseCode(code: string) {
-  return /^[A-Z0-9]{7}$/i.test(code.trim());
+  const trimmed = code.trim();
+  return trimmed.length === 7 && /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/i.test(trimmed);
 }
 
 export function parseCourseCodes(input: string) {
