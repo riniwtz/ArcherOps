@@ -153,7 +153,10 @@ function CurrentLogs({ job, view, onViewChange, through, ready }: LogsProps & { 
             { value: 'info', label: 'Information only' },
           ]} />
         <ControlTip label="Download every log line for this extraction">
-          <Button size="sm" variant="outline" disabled={!logCount || saving} onClick={() => void saveLogs()}>
+          <Button size="sm" variant="outline" disabled={!logCount || saving} onClick={() => setConfirmation({
+            title: 'Save all logs?', description: 'Download every log entry for this extraction, including entries hidden by filters or cleared from this view.',
+            label: 'Save all logs', onConfirm: () => void saveLogs(),
+          })}>
             <Download data-icon="inline-start" aria-hidden="true" /> Save all logs
           </Button>
         </ControlTip>
