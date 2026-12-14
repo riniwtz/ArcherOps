@@ -35,6 +35,7 @@ export type ScrapeResultSummary = {
   errorCount: number;
   successfulCourses: string[];
   coursesWithData: string[];
+  requestedCourses?: string[];
 };
 
 export type ScrapeJob = {

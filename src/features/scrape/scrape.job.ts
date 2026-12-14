@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import { hasSession } from '@/lib/auth-check';
 import { loadCourseList, refreshScrapeCache } from './scrape.cache';
-import { parseAcademicSessionId, readAcademicSessions } from './scrape.parser';
+import { parseAcademicSessionId, parseCourseCodes, readAcademicSessions } from './scrape.parser';
 import {
   appendScrapeLogs, deleteScrapeResult, listScrapeResults, migrateLegacyScrapeResult, readScrapeLogs, readScrapeSummary, saveScrapeResult,
 } from './scrape.results';
@@ -227,6 +227,7 @@ async function runScrape(run: Run, academicSession: string, codes: string[]) {
         errorCount: job.errorCount,
         successfulCourses: codes.filter((code) => successfulCourses.has(code)),
         coursesWithData,
+        requestedCourses: codes,
       }, extracted);
       job.hasResult = true;
       if (status === 'completed') log(run, 'Extraction finished.', job.errorCount ? 'info' : 'success');
@@ -245,10 +246,9 @@ async function runScrape(run: Run, academicSession: string, codes: string[]) {
 
 export async function startScrape(request: StartScrapeRequest): Promise<StartScrapeResponse> {
   const { courses, selectedAcademicSession, concurrency } = request;
-  const codes = typeof courses === 'string'
-    ? [...new Set(courses.split(/\r\n?|\n/).map((code) => code.trim().toUpperCase()).filter(Boolean))]
-    : [];
+  const { codes, invalid } = parseCourseCodes(typeof courses === 'string' ? courses : '');
   if (!codes.length) return { error: 'Enter at least one course code.' };
+  if (invalid.length) return { error: 'Use seven letters or digits per course code, one code per line.' };
   const sessionId = parseAcademicSessionId(selectedAcademicSession);
   if (sessionId === null) return { error: 'Select a valid academic session.' };
   const academicSession = String(sessionId);

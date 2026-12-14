@@ -2,6 +2,15 @@ import { isScrapeJobActive, type ScrapeJob, type ScrapeLog, type ScrapeResultSum
 
 type SavedResult = { id: string; json: string };
 
+function sameResultData(left: string, right: string) {
+  if (left === right) return true;
+  const first = JSON.parse(left) as Record<string, unknown[]>;
+  const second = JSON.parse(right) as Record<string, unknown[]>;
+  const codes = Object.keys(first);
+  return codes.length === Object.keys(second).length && codes.every((code) => Object.hasOwn(second, code)
+    && JSON.stringify(first[code]) === JSON.stringify(second[code]));
+}
+
 async function transact<T>(
   stores: string[],
   mode: IDBTransactionMode,
@@ -36,10 +45,34 @@ async function transact<T>(
 }
 
 async function writeResult(summary: ScrapeResultSummary, json: string, migrateLegacy = false) {
-  await transact(['results', 'summaries'], 'readwrite', (transaction) => {
+  const courses = summary.requestedCourses;
+  const deduplicate = courses && (summary.status === 'failed' || (summary.status === 'completed' && summary.errorCount > 0));
+  await transact(deduplicate ? ['results', 'summaries', 'activity'] : ['results', 'summaries'], 'readwrite', (transaction) => {
     const results = transaction.objectStore('results');
+    const summaries = transaction.objectStore('summaries');
+    if (deduplicate) {
+      const requestedCourses = new Set(courses);
+      const request = summaries.getAll();
+      request.onsuccess = () => {
+        for (const prior of request.result as ScrapeResultSummary[]) {
+          if (prior.id === summary.id || prior.status !== summary.status || prior.academicSession !== summary.academicSession
+            || (prior.status === 'completed' && prior.errorCount === 0)
+            || prior.requestedCourses?.length !== courses.length
+            || !prior.requestedCourses.every((code) => requestedCourses.has(code))) continue;
+
+          const previous = results.get(prior.id);
+          previous.onsuccess = () => {
+            const saved = previous.result as SavedResult | undefined;
+            if (!saved || !sameResultData(saved.json, json)) return;
+            results.delete(prior.id);
+            summaries.delete(prior.id);
+            transaction.objectStore('activity').delete(scrapeLogRange(prior.id));
+          };
+        }
+      };
+    }
     results.put({ id: summary.id, json } satisfies SavedResult, summary.id);
-    transaction.objectStore('summaries').put(summary, summary.id);
+    summaries.put(summary, summary.id);
     if (migrateLegacy) results.delete('latest');
   });
 }

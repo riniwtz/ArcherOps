@@ -1,5 +1,15 @@
 import type { AcademicSessionsCache, AcademicSessionType, CourseRecords } from './scrape.types';
 
+export function isCourseCode(code: string) {
+  return /^[A-Z0-9]{7}$/i.test(code.trim());
+}
+
+export function parseCourseCodes(input: string) {
+  const lines = input.split(/\r\n?|\n/).map((code) => code.trim()).filter(Boolean);
+  const codes = [...new Set(lines.map((code) => code.toUpperCase()))];
+  return { codes, invalid: lines.filter((code) => !isCourseCode(code)) };
+}
+
 export function parseAcademicSessionId(value: unknown): number | null {
   const id = typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value.trim()) : value;
   return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : null;
